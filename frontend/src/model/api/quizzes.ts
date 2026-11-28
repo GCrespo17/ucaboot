@@ -1,5 +1,5 @@
 import type { Question, QuestionInput, QuestionOrder, QuizDetail, QuizInput, QuizSummary } from "../types/quiz";
-import { apiFetch } from "./http";
+import { apiFetch, apiUpload } from "./http";
 
 // Rutas de cuestionarios y preguntas de docs/contrato-api.md (secciones 3 y 4)
 const BASE = "/api/quizzes";
@@ -38,6 +38,15 @@ export function duplicateQuiz(quizId: string): Promise<QuizDetail> {
 export function reorderQuestions(quizId: string, questionIds: string[]): Promise<QuizDetail> {
   const body: QuestionOrder = { questionIds };
   return apiFetch<QuizDetail>(`${quizPath(quizId)}/questions/order`, { method: "PUT", body });
+}
+
+// HU-2.6: el cuerpo es el archivo en crudo (JPEG/PNG/WebP), no FormData
+export function putQuizCover(quizId: string, file: Blob, contentType: string): Promise<QuizDetail> {
+  return apiUpload<QuizDetail>(`${quizPath(quizId)}/cover`, file, contentType);
+}
+
+export function deleteQuizCover(quizId: string): Promise<QuizDetail> {
+  return apiFetch<QuizDetail>(`${quizPath(quizId)}/cover`, { method: "DELETE" });
 }
 
 export function createQuestion(quizId: string, input: QuestionInput): Promise<Question> {

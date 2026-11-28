@@ -4,9 +4,11 @@ import {
   createQuiz,
   deleteQuestion,
   deleteQuiz,
+  deleteQuizCover,
   duplicateQuiz,
   getQuiz,
   listQuizzes,
+  putQuizCover,
   reorderQuestions,
   updateQuestion,
   updateQuiz,
@@ -62,6 +64,30 @@ export function useDeleteQuiz() {
       queryClient.setQueryData<QuizSummary[]>(quizKeys.list, (quizzes) => quizzes?.filter((q) => q.id !== quizId));
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: quizKeys.list }),
+  });
+}
+
+function rememberQuiz(queryClient: QueryClient, quiz: QuizDetail) {
+  queryClient.setQueryData(quizKeys.detail(quiz.id), quiz);
+  void queryClient.invalidateQueries({ queryKey: quizKeys.list });
+}
+
+// HU-2.6: subir o reemplazar la portada
+export function useSetQuizCover(quizId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ file, contentType }: { file: Blob; contentType: string }) =>
+      putQuizCover(quizId, file, contentType),
+    onSuccess: (quiz) => rememberQuiz(queryClient, quiz),
+  });
+}
+
+// HU-2.6: quitar la portada
+export function useClearQuizCover(quizId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => deleteQuizCover(quizId),
+    onSuccess: (quiz) => rememberQuiz(queryClient, quiz),
   });
 }
 

@@ -71,9 +71,14 @@ export function LobbyView() {
       </div>
 
       <header className={styles.header}>
-        <div>
-          <h1 className={styles.title}>{vm.quizTitle}</h1>
-          <p className={styles.muted}>{vm.questionsLabel}</p>
+        <div className={styles.quizMeta}>
+          {vm.coverSrc && (
+            <img src={vm.coverSrc} alt={`Portada de ${vm.quizTitle}`} className={styles.cover} />
+          )}
+          <div>
+            <h1 className={styles.title}>{vm.quizTitle}</h1>
+            <p className={styles.muted}>{vm.questionsLabel}</p>
+          </div>
         </div>
         <div className={styles.actions}>
           <LinkButton to={vm.libraryPath} variant="secondary">

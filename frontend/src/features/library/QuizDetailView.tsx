@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import { Link, Navigate, useParams } from "react-router-dom";
 import { Button } from "../../ui/Button";
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
@@ -10,6 +11,7 @@ import { QuestionFormDialog } from "./QuestionFormDialog";
 import { QuestionOrderList } from "./QuestionOrderList";
 import { QuizFormDialog } from "./QuizFormDialog";
 import { StartGameDialog } from "./StartGameDialog";
+import { useCoverViewModel } from "./useCoverViewModel";
 import { useQuizDetailViewModel } from "./useQuizDetailViewModel";
 
 // key: al pasar de un cuestionario a otro por la misma ruta (por ejemplo al duplicar, HU-2.7)
@@ -21,6 +23,8 @@ export function QuizDetailView() {
 
 function QuizDetail({ quizId }: { quizId: string }) {
   const vm = useQuizDetailViewModel(quizId);
+  const cover = useCoverViewModel(quizId, vm.quiz?.coverUrl);
+  const coverInputRef = useRef<HTMLInputElement>(null);
 
   if (vm.status === "noDisponible") return <Navigate to={vm.libraryPath} replace state={vm.notAvailableState} />;
 
@@ -62,10 +66,56 @@ function QuizDetail({ quizId }: { quizId: string }) {
       {vm.details && (
         <>
           <header className={styles.pageHeader}>
-            <div>
-              <h1 id="detalle-titulo">{vm.details.title}</h1>
-              {vm.details.description && <p className={styles.detailDescription}>{vm.details.description}</p>}
-              <p className={styles.muted}>{vm.details.summary}</p>
+            <div className={styles.detailIntro}>
+              <div className={styles.coverBlock}>
+                {cover.src && !cover.imageFailed ? (
+                  <img
+                    src={cover.src}
+                    alt={`Portada de ${vm.details.title}`}
+                    className={styles.coverImage}
+                    onError={cover.markImageFailed}
+                  />
+                ) : (
+                  <div className={styles.coverPlaceholder} aria-hidden="true">
+                    {cover.hasCover ? "Portada no disponible" : "Sin portada"}
+                  </div>
+                )}
+                <input
+                  ref={coverInputRef}
+                  type="file"
+                  accept={cover.accept}
+                  className={styles.coverInput}
+                  aria-label="Elegir imagen de portada"
+                  onChange={(event) => cover.onFilePicked(event.target.files)}
+                />
+                <div className={styles.coverActions}>
+                  <Button
+                    variant="secondary"
+                    onClick={() => cover.openPicker(coverInputRef.current)}
+                    disabled={cover.busy}
+                  >
+                    {cover.uploading ? "Subiendo…" : cover.hasCover ? "Cambiar portada" : "Subir portada"}
+                  </Button>
+                  <Button variant="secondary" onClick={cover.askClear} disabled={cover.busy}>
+                    Quitar portada
+                  </Button>
+                </div>
+                {cover.error && <FormMessage>{cover.error}</FormMessage>}
+                {cover.info && (
+                  <div className={styles.notice}>
+                    <FormMessage tone="info">{cover.info}</FormMessage>
+                    <Button variant="secondary" onClick={cover.dismissInfo} aria-label="Cerrar aviso">
+                      ×
+                    </Button>
+                  </div>
+                )}
+                {cover.imageFailed && <FormMessage tone="info">No se pudo mostrar la portada.</FormMessage>}
+              </div>
+              <div>
+                <h1 id="detalle-titulo">{vm.details.title}</h1>
+                {vm.details.description && <p className={styles.detailDescription}>{vm.details.description}</p>}
+                <p className={styles.muted}>{vm.details.summary}</p>
+              </div>
             </div>
             <div className={styles.cardActions}>
               <Button onClick={vm.startQuiz} disabled={vm.startPending}>
@@ -193,6 +243,19 @@ function QuizDetail({ quizId }: { quizId: string }) {
           ¿Eliminar <strong>«{vm.details?.title}»</strong>? Se borran también sus preguntas. Esta acción no se
           puede deshacer.
         </p>
+      </ConfirmDialog>
+
+      <ConfirmDialog
+        open={cover.confirmingClear}
+        title="Quitar portada"
+        confirmLabel="Quitar"
+        pendingLabel="Quitando…"
+        pending={cover.clearing}
+        error={cover.error}
+        onConfirm={cover.confirmClear}
+        onCancel={cover.cancelClear}
+      >
+        <p>¿Quitar la portada de este cuestionario? Las preguntas no cambian.</p>
       </ConfirmDialog>
 
       <ConfirmDialog

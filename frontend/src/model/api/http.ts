@@ -34,22 +34,48 @@ type RequestOptions = { method?: Method; body?: unknown; signal?: AbortSignal };
 
 // Llama al backend con el token del anfitrión. Devuelve el JSON, o undefined en un 204.
 export async function apiFetch<T>(path: string, { method = "GET", body, signal }: RequestOptions = {}): Promise<T> {
-  const headers: Record<string, string> = {};
+  return requestJson<T>(path, {
+    method,
+    signal,
+    headers: body !== undefined ? { "Content-Type": "application/json" } : {},
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+}
+
+// Body binario (portada e imagen de pregunta): no usa FormData ni JSON.
+export async function apiUpload<T>(
+  path: string,
+  body: Blob,
+  contentType: string,
+  signal?: AbortSignal,
+): Promise<T> {
+  return requestJson<T>(path, {
+    method: "PUT",
+    signal,
+    headers: { "Content-Type": contentType },
+    body,
+  });
+}
+
+async function requestJson<T>(
+  path: string,
+  init: { method: Method; headers: Record<string, string>; body?: BodyInit; signal?: AbortSignal },
+): Promise<T> {
+  const headers: Record<string, string> = { ...init.headers };
   const token = await getAccessToken();
   if (token) headers.Authorization = `Bearer ${token}`;
-  if (body !== undefined) headers["Content-Type"] = "application/json";
 
   let response: Response;
   try {
     response = await fetch(`${API_URL}${path}`, {
-      method,
+      method: init.method,
       headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
-      signal,
+      body: init.body,
+      signal: init.signal,
     });
   } catch (error) {
     // Una consulta cancelada por TanStack Query no es un fallo de red
-    if (signal?.aborted) throw error;
+    if (init.signal?.aborted) throw error;
     throw new ApiError(0, "NETWORK");
   }
 
@@ -91,6 +117,12 @@ export function apiErrorMessage(error: unknown): string {
   // HU-2.9: vale para editar, borrar, reordenar y cambiar imágenes de un cuestionario en juego
   if (error.code === "QUIZ_IN_GAME") {
     return "Este cuestionario está en una partida abierta. Podrás editarlo cuando la partida termine.";
+  }
+  if (error.code === "UNSUPPORTED_MEDIA_TYPE") {
+    return "Solo se admiten imágenes JPEG, PNG o WebP.";
+  }
+  if (error.code === "PAYLOAD_TOO_LARGE") {
+    return "La imagen no puede superar los 2 MB.";
   }
   return "El servidor no pudo completar la operación. Vuelve a intentar.";
 }
