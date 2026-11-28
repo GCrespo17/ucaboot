@@ -62,13 +62,14 @@ Cambiar la contraseña (`model/auth/password.ts` y `changePassword()` en `authSe
 
 ## Acceso al API
 
-Toda llamada al backend pasa por `apiFetch()` (`model/api/http.ts`): agrega `VITE_API_URL` y el token del anfitrión, y convierte el cuerpo de error del contrato (`{ error, message, fields }`) en un `ApiError` con `status`, `code` y `fields`. Un fallo de red llega como `status: 0`.
+Toda llamada al backend pasa por `apiFetch()` (`model/api/http.ts`): agrega `VITE_API_URL` y el token del anfitrión, y convierte el cuerpo de error del contrato (`{ error, message, fields }`) en un `ApiError` con `status`, `code` y `fields`. Un fallo de red llega como `status: 0`. La portada (HU-2.6) usa `apiUpload()`: envía el archivo en crudo (JPEG/PNG/WebP), sin FormData ni JSON.
 
 | Capa | Dónde | Qué hace |
 | --- | --- | --- |
 | Tipos | `model/types/quiz.ts` | Formas de [`docs/contrato-api.md`](../docs/contrato-api.md), copiadas del contrato |
-| Rutas | `model/api/quizzes.ts` | Una función por ruta: `listQuizzes`, `getQuiz`, `createQuiz`, `updateQuiz`, `deleteQuiz` |
+| Rutas | `model/api/quizzes.ts` | Una función por ruta: `listQuizzes`, `getQuiz`, `createQuiz`, `updateQuiz`, `deleteQuiz`, `putQuizCover`, `deleteQuizCover` |
 | Caché | `model/quizzes/quizQueries.ts` | Hooks de TanStack Query (`useQuizzes`, `useQuiz` y mutaciones) que actualizan la lista y el detalle al guardar |
+| Medios | `model/api/mediaUrl.ts` | Resuelve `coverUrl` / `imageUrl` relativas (`/api/files/…`) con `VITE_API_URL` |
 
 Reglas comunes, en `app/AppProviders.tsx`:
 
@@ -79,6 +80,8 @@ Reglas comunes, en `app/AppProviders.tsx`:
 ## Biblioteca de cuestionarios
 
 `features/library/` cubre HU-2.1 a HU-2.5 (y HU-2.7, 2.9 y 3.4, más abajo): la lista en `/anfitrion/cuestionarios` (crear y eliminar) y el detalle en `/anfitrion/cuestionarios/:quizId` (ver preguntas, editar título y descripción, eliminar). Un cuestionario inexistente o de otra cuenta vuelve a la lista con un aviso.
+
+La portada (HU-2.6) se sube o quita en el detalle (`useCoverViewModel`): JPEG/PNG/WebP de hasta 2 MB. Si el archivo no sirve, no se llama al API y la portada anterior se conserva. La lista muestra una miniatura cuando hay `coverUrl`; el lobby también.
 
 ## Editor de preguntas
 
@@ -112,7 +115,7 @@ Las reglas están en `model/quizzes/preview.ts`. La pregunta proyectada y la bot
 
 "Iniciar partida", en la biblioteca y en el detalle, llama a `POST /api/rooms` y abre `/anfitrion/sala/:pin` (HU-4.1). Si ya había una sala de ese cuestionario, reutiliza su PIN. Si el cuestionario no tiene preguntas, o hay una sala abierta de otro cuestionario, un diálogo lo explica; en el segundo caso ofrece ir a esa sala.
 
-El lobby muestra el PIN grande, la dirección para unirse y los apodos en orden de entrada (HU-4.2 y HU-4.4). Junto al PIN hay un QR de `/jugar?pin=<PIN>` (HU-4.3): `/jugar` abre con el PIN escrito y el participante solo elige su apodo. El QR se genera en el navegador con `qrcode`, así el PIN no pasa por ningún servicio externo, y solo se muestra mientras la sala está en lobby. `model/rooms/useHostRoom.ts` lo mantiene al día por Socket.IO:
+El lobby muestra el PIN grande, la dirección para unirse, la portada del cuestionario si existe y los apodos en orden de entrada (HU-4.2 y HU-4.4). Junto al PIN hay un QR de `/jugar?pin=<PIN>` (HU-4.3): `/jugar` abre con el PIN escrito y el participante solo elige su apodo. El QR se genera en el navegador con `qrcode`, así el PIN no pasa por ningún servicio externo, y solo se muestra mientras la sala está en lobby. `model/rooms/useHostRoom.ts` lo mantiene al día por Socket.IO:
 
 - Al conectar y en cada reconexión emite `host:watch` y toma la sala del *ack*. Después aplica cada `lobby:updated`.
 - El socket es el mismo de `/jugar`. Al entrar al lobby se reconecta para que el *handshake* lleve el token del anfitrión, y al salir se desconecta.
