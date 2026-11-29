@@ -62,12 +62,12 @@ Cambiar la contraseña (`model/auth/password.ts` y `changePassword()` en `authSe
 
 ## Acceso al API
 
-Toda llamada al backend pasa por `apiFetch()` (`model/api/http.ts`): agrega `VITE_API_URL` y el token del anfitrión, y convierte el cuerpo de error del contrato (`{ error, message, fields }`) en un `ApiError` con `status`, `code` y `fields`. Un fallo de red llega como `status: 0`. La portada (HU-2.6) usa `apiUpload()`: envía el archivo en crudo (JPEG/PNG/WebP), sin FormData ni JSON.
+Toda llamada al backend pasa por `apiFetch()` (`model/api/http.ts`): agrega `VITE_API_URL` y el token del anfitrión, y convierte el cuerpo de error del contrato (`{ error, message, fields }`) en un `ApiError` con `status`, `code` y `fields`. Un fallo de red llega como `status: 0`. La portada (HU-2.6) y la imagen de pregunta (HU-3.5) usan `apiUpload()`: envían el archivo en crudo (JPEG/PNG/WebP), sin FormData ni JSON.
 
 | Capa | Dónde | Qué hace |
 | --- | --- | --- |
 | Tipos | `model/types/quiz.ts` | Formas de [`docs/contrato-api.md`](../docs/contrato-api.md), copiadas del contrato |
-| Rutas | `model/api/quizzes.ts` | Una función por ruta: `listQuizzes`, `getQuiz`, `createQuiz`, `updateQuiz`, `deleteQuiz`, `putQuizCover`, `deleteQuizCover` |
+| Rutas | `model/api/quizzes.ts` | Una función por ruta: cuestionarios, preguntas, portada e imagen de pregunta (`putQuestionImage`, `deleteQuestionImage`) |
 | Caché | `model/quizzes/quizQueries.ts` | Hooks de TanStack Query (`useQuizzes`, `useQuiz` y mutaciones) que actualizan la lista y el detalle al guardar |
 | Medios | `model/api/mediaUrl.ts` | Resuelve `coverUrl` / `imageUrl` relativas (`/api/files/…`) con `VITE_API_URL` |
 
@@ -93,6 +93,16 @@ En el detalle del cuestionario se agregan, editan y eliminan preguntas (HU-3.1 a
 - Al editar, si nada cambió, el diálogo se cierra sin llamar al API.
 
 Las opciones se envían en el orden del formulario, sin las filas vacías, y el servidor les asigna la posición que fija el color. Si se deja vacía la fila 3 y se llena la 4, esa opción queda en tercer lugar (amarillo).
+
+### Imagen de la pregunta (HU-3.5)
+
+Cada pregunta guardada tiene un botón **Imagen** que abre un diálogo propio, separado del formulario de texto y opciones. Allí se puede subir, reemplazar o quitar un JPEG, PNG o WebP de hasta 2 MB; la validación compartida con la portada está en `model/quizzes/imageFile.ts`. Si el archivo no sirve, no se llama al API y la imagen anterior se conserva.
+
+- Adjuntar o quitar usa `PUT/DELETE /api/quizzes/:quizId/questions/:questionId/image` y devuelve solo esa `Question`; la caché reemplaza la pregunta dentro del detalle sin tocar su posición.
+- Una pregunta nueva no permite adjuntar imagen antes de guardarse; el formulario indica que primero debe guardarse.
+- Editar el texto u opciones conserva la imagen. Reordenar mueve la pregunta con su archivo.
+- El detalle muestra una miniatura; la vista previa y la proyección del anfitrión muestran la imagen. El participante sigue viendo solo colores y formas.
+- Con una partida activa, subir, reemplazar o quitar responde `QUIZ_IN_GAME` y la imagen anterior queda intacta.
 
 ## Duplicar, ordenar y partida activa
 
