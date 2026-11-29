@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { mediaUrl } from "../../model/api/mediaUrl";
 import { canStart, startFailureMessage } from "../../model/rooms/game";
 import { joinUrl } from "../../model/rooms/joinUrl";
 import { lostRoomMessage } from "../../model/rooms/lobby";
@@ -41,6 +42,7 @@ export function useLobbyViewModel(pin: string) {
     showQr: room?.phase === "lobby",
     qr,
     quizTitle: room?.quiz.title ?? "",
+    coverSrc: mediaUrl(room?.quiz.coverUrl ?? null),
     questionsLabel: room ? questionsLabel(room.quiz.totalQuestions) : "",
     players: room?.players.map((player) => ({ id: player.playerId, nickname: player.nickname })) ?? [],
     countLabel: room ? `${room.players.length} / ${room.maxPlayers}` : "",

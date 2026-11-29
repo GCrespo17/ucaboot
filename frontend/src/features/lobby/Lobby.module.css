@@ -84,6 +84,23 @@
   gap: 1rem;
 }
 
+.quizMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.cover {
+  display: block;
+  width: clamp(4.5rem, 12vw, 7rem);
+  aspect-ratio: 16 / 10;
+  object-fit: cover;
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+
 .title {
   font-size: 1.75rem;
   overflow-wrap: anywhere;

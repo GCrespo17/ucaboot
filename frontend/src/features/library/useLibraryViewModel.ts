@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { apiErrorMessage, isApiError } from "../../model/api/http";
+import { mediaUrl } from "../../model/api/mediaUrl";
 import { useDeleteQuiz, useQuizzes } from "../../model/quizzes/quizQueries";
 import type { QuizDetail, QuizSummary } from "../../model/types/quiz";
 import { formatUpdatedAt, questionCountLabel } from "./formatUpdatedAt";
@@ -37,6 +38,7 @@ export function useLibraryViewModel() {
     id: quiz.id,
     title: quiz.title,
     description: quiz.description,
+    coverSrc: mediaUrl(quiz.coverUrl),
     href: quizPath(quiz.id),
     questions: questionCountLabel(quiz.questionCount),
     updated: `Modificado ${formatUpdatedAt(quiz.updatedAt)}`,

@@ -65,6 +65,9 @@ export function LibraryView() {
         <ul className={styles.grid}>
           {vm.items.map((quiz) => (
             <li key={quiz.id} className={styles.card}>
+              {quiz.coverSrc && (
+                <img src={quiz.coverSrc} alt="" className={styles.cardCover} loading="lazy" />
+              )}
               <h2 className={styles.cardTitle}>
                 <Link to={quiz.href}>{quiz.title}</Link>
               </h2>
