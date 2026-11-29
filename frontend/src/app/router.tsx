@@ -2,6 +2,8 @@ import { createBrowserRouter, Navigate } from "react-router-dom";
 import { AccountView } from "../features/account/AccountView";
 import { LoginView } from "../features/auth/LoginView";
 import { RegisterView } from "../features/auth/RegisterView";
+import { GameDetailView } from "../features/history/GameDetailView";
+import { HistoryView } from "../features/history/HistoryView";
 import { HomeView } from "../features/home/HomeView";
 import { LibraryView } from "../features/library/LibraryView";
 import { QuizDetailView } from "../features/library/QuizDetailView";
@@ -41,6 +43,8 @@ export const router = createBrowserRouter([
           { path: "cuestionarios", element: <LibraryView /> },
           { path: "cuestionarios/:quizId", element: <QuizDetailView /> },
           { path: "cuestionarios/:quizId/vista-previa", element: <PreviewView /> },
+          { path: "historial", element: <HistoryView /> },
+          { path: "historial/:gameId", element: <GameDetailView /> },
           { path: "sala/:pin", element: <LobbyView /> },
           { path: "cuenta", element: <AccountView /> },
         ],

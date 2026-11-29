@@ -162,6 +162,37 @@
   text-align: center;
 }
 
+/* Historial: las opciones ya se detallan debajo, el gráfico solo resume la distribución */
+.compact {
+  flex: none;
+  min-width: 0;
+}
+
+.compact .bars {
+  justify-content: flex-start;
+  gap: 0.5rem;
+  height: 5.5rem;
+}
+
+.compact .barColumn {
+  max-width: 4rem;
+}
+
+.compact .barCount {
+  font-size: 0.9375rem;
+}
+
+.compact .barShape {
+  padding: 0.125rem 0;
+  font-size: 0.75rem;
+}
+
+.compact .noAnswer {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  text-align: left;
+}
+
 /* Temporizador */
 .timer {
   display: grid;
