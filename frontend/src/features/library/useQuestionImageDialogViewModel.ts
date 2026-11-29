@@ -111,7 +111,6 @@ export function useQuestionImageDialogViewModel({ quizId, question, onQuestionMi
     clearing: clearImage.isPending,
     error,
     info,
-    dismissInfo: () => setInfo(null),
     openPicker,
     onFilePicked,
     markImageFailed: () => {
