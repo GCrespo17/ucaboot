@@ -20,7 +20,11 @@ type RevealChartProps = {
 // Solo presenta: los conteos y los altos llegan calculados.
 export function RevealChart({ bars, noAnswerLabel, compact = false }: RevealChartProps) {
   return (
-    <figure className={[styles.chart, compact && styles.compact].filter(Boolean).join(" ")}>
+    // En historial, la lista de opciones ya anuncia los conteos; no repetirlos al lector de pantalla
+    <figure
+      aria-hidden={compact || undefined}
+      className={[styles.chart, compact && styles.compact].filter(Boolean).join(" ")}
+    >
       <ul className={styles.bars}>
         {bars.map((bar) => (
           <li

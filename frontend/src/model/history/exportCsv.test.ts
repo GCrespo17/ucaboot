@@ -17,10 +17,12 @@ describe("csvFilename", () => {
 
 describe("downloadCsv", () => {
   afterEach(() => {
+    vi.useRealTimers();
     vi.unstubAllGlobals();
   });
 
-  it("activa un enlace temporal y libera la URL del archivo", () => {
+  it("activa un enlace temporal y libera la URL del archivo después de click", () => {
+    vi.useFakeTimers();
     const anchor = {
       href: "",
       download: "",
@@ -51,6 +53,9 @@ describe("downloadCsv", () => {
     });
     expect(anchor.click).toHaveBeenCalledOnce();
     expect(anchor.remove).toHaveBeenCalledOnce();
+    expect(revokeObjectURL).not.toHaveBeenCalled();
+
+    vi.runAllTimers();
     expect(revokeObjectURL).toHaveBeenCalledWith("blob:prueba");
   });
 });

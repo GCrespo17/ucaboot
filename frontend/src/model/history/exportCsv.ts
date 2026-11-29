@@ -22,5 +22,6 @@ export function downloadCsv(file: DownloadedFile, finishedAt: string): void {
   document.body.appendChild(anchor);
   anchor.click();
   anchor.remove();
-  URL.revokeObjectURL(url);
+  // Firefox y Safari pueden no haber empezado a leer el blob al terminar click()
+  setTimeout(() => URL.revokeObjectURL(url), 0);
 }
