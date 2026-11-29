@@ -8,7 +8,9 @@ import { FormMessage } from "../../ui/FormMessage";
 import { LinkButton } from "../../ui/LinkButton";
 import styles from "./Library.module.css";
 import { QuestionFormDialog } from "./QuestionFormDialog";
+import { QuestionImageDialog } from "./QuestionImageDialog";
 import { QuestionOrderList } from "./QuestionOrderList";
+import { QuestionThumbnail } from "./QuestionThumbnail";
 import { QuizFormDialog } from "./QuizFormDialog";
 import { StartGameDialog } from "./StartGameDialog";
 import { useCoverViewModel } from "./useCoverViewModel";
@@ -181,6 +183,13 @@ function QuizDetail({ quizId }: { quizId: string }) {
                       <div className={styles.cardActions}>
                         <Button
                           variant="secondary"
+                          onClick={() => vm.openImageDialog(question.id)}
+                          aria-label={`Imagen de la pregunta ${question.number}`}
+                        >
+                          Imagen
+                        </Button>
+                        <Button
+                          variant="secondary"
                           onClick={() => vm.openEditQuestion(question.id)}
                           aria-label={`Editar la pregunta ${question.number}`}
                         >
@@ -195,6 +204,12 @@ function QuizDetail({ quizId }: { quizId: string }) {
                         </Button>
                       </div>
                     </div>
+                    {question.imageSrc && (
+                      <QuestionThumbnail
+                        src={question.imageSrc}
+                        alt={`Imagen de la pregunta ${question.number}`}
+                      />
+                    )}
                     <p className={styles.muted}>{question.meta}</p>
                     <ul className={styles.options}>
                       {question.options.map((option) => (
@@ -228,6 +243,16 @@ function QuizDetail({ quizId }: { quizId: string }) {
         onSaved={vm.saveQuestion}
         onCancel={vm.cancelQuestionEditor}
       />
+
+      {vm.imageQuestion && (
+        <QuestionImageDialog
+          open
+          quizId={quizId}
+          question={vm.imageQuestion}
+          onClose={vm.closeImageDialog}
+          onQuestionMissing={vm.questionMissing}
+        />
+      )}
 
       <ConfirmDialog
         open={vm.confirmingDelete}

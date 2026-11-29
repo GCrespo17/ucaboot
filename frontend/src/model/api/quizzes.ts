@@ -7,6 +7,7 @@ const BASE = "/api/quizzes";
 const quizPath = (quizId: string) => `${BASE}/${encodeURIComponent(quizId)}`;
 const questionPath = (quizId: string, questionId: string) =>
   `${quizPath(quizId)}/questions/${encodeURIComponent(questionId)}`;
+const questionImagePath = (quizId: string, questionId: string) => `${questionPath(quizId, questionId)}/image`;
 
 export async function listQuizzes(signal?: AbortSignal): Promise<QuizSummary[]> {
   const { quizzes } = await apiFetch<{ quizzes: QuizSummary[] }>(BASE, { signal });
@@ -59,4 +60,18 @@ export function updateQuestion(quizId: string, questionId: string, input: Questi
 
 export function deleteQuestion(quizId: string, questionId: string): Promise<void> {
   return apiFetch<void>(questionPath(quizId, questionId), { method: "DELETE" });
+}
+
+// HU-3.5: mismo cuerpo binario que la portada; la respuesta trae solo esa pregunta
+export function putQuestionImage(
+  quizId: string,
+  questionId: string,
+  file: Blob,
+  contentType: string,
+): Promise<Question> {
+  return apiUpload<Question>(questionImagePath(quizId, questionId), file, contentType);
+}
+
+export function deleteQuestionImage(quizId: string, questionId: string): Promise<Question> {
+  return apiFetch<Question>(questionImagePath(quizId, questionId), { method: "DELETE" });
 }

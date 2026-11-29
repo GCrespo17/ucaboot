@@ -3,11 +3,13 @@ import {
   createQuestion,
   createQuiz,
   deleteQuestion,
+  deleteQuestionImage,
   deleteQuiz,
   deleteQuizCover,
   duplicateQuiz,
   getQuiz,
   listQuizzes,
+  putQuestionImage,
   putQuizCover,
   reorderQuestions,
   updateQuestion,
@@ -132,6 +134,33 @@ export function useDeleteQuestion(quizId: string) {
       refreshQuiz(queryClient, quizId, (questions) =>
         questions.filter((q) => q.id !== questionId).map((q, position) => ({ ...q, position })),
       ),
+  });
+}
+
+// HU-3.5: la respuesta trae la pregunta con su imageUrl nueva o null
+export function useSetQuestionImage(quizId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      questionId,
+      file,
+      contentType,
+    }: {
+      questionId: string;
+      file: Blob;
+      contentType: string;
+    }) => putQuestionImage(quizId, questionId, file, contentType),
+    onSuccess: (question) =>
+      refreshQuiz(queryClient, quizId, (questions) => questions.map((q) => (q.id === question.id ? question : q))),
+  });
+}
+
+export function useClearQuestionImage(quizId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (questionId: string) => deleteQuestionImage(quizId, questionId),
+    onSuccess: (question) =>
+      refreshQuiz(queryClient, quizId, (questions) => questions.map((q) => (q.id === question.id ? question : q))),
   });
 }
 
