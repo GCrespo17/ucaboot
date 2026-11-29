@@ -4,7 +4,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("./config", () => ({ API_URL: "http://api.test" }));
 vi.mock("../auth/supabase", () => ({ getAccessToken: vi.fn(async () => "token-de-prueba") }));
 
-const { ApiError, apiErrorMessage, apiFetch, apiFieldErrors, apiUpload } = await import("./http");
+const {
+  ApiError,
+  apiDownload,
+  apiErrorMessage,
+  apiFetch,
+  apiFieldErrors,
+  apiUpload,
+  filenameFromContentDisposition,
+} = await import("./http");
 const { getAccessToken } = await import("../auth/supabase");
 
 const fetchMock = vi.fn<typeof fetch>();
@@ -134,6 +142,51 @@ describe("apiUpload", () => {
       status: 404,
       code: "QUIZ_NOT_FOUND",
     });
+  });
+});
+
+describe("apiDownload", () => {
+  it("descarga el archivo con el token y lee el nombre del encabezado", async () => {
+    const body = new Blob(["puesto,apodo\n1,Ana"], { type: "text/csv" });
+    fetchMock.mockResolvedValue(
+      new Response(body, {
+        status: 200,
+        headers: { "Content-Disposition": 'attachment; filename="ucaboot-2026-11-24.csv"' },
+      }),
+    );
+
+    const result = await apiDownload("/api/games/g1/export.csv");
+
+    expect(await result.blob.text()).toBe("puesto,apodo\n1,Ana");
+    expect(result.filename).toBe("ucaboot-2026-11-24.csv");
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe("http://api.test/api/games/g1/export.csv");
+    expect(init?.method).toBe("GET");
+    expect(init?.headers).toEqual({ Authorization: "Bearer token-de-prueba" });
+  });
+
+  it("traduce un 404 del archivo y un fallo de red", async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse(404, { error: "GAME_NOT_FOUND", message: "x" }));
+    await expect(apiDownload("/api/games/g1/export.csv")).rejects.toMatchObject({
+      status: 404,
+      code: "GAME_NOT_FOUND",
+    });
+
+    fetchMock.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    await expect(apiDownload("/api/games/g1/export.csv")).rejects.toMatchObject({ status: 0, code: "NETWORK" });
+  });
+
+  it("acepta filename normal o codificado y devuelve null sin encabezado", () => {
+    expect(filenameFromContentDisposition('attachment; filename="ucaboot-2026-11-24.csv"')).toBe(
+      "ucaboot-2026-11-24.csv",
+    );
+    expect(filenameFromContentDisposition("attachment; filename=ucaboot-2026-11-24.csv")).toBe(
+      "ucaboot-2026-11-24.csv",
+    );
+    expect(filenameFromContentDisposition("attachment; filename*=UTF-8''ucaboot-2026-11-24.csv")).toBe(
+      "ucaboot-2026-11-24.csv",
+    );
+    expect(filenameFromContentDisposition(null)).toBeNull();
   });
 });
 
