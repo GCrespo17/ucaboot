@@ -43,15 +43,15 @@ Número de proxies propios delante del backend que agregan la IP del cliente a `
 
 ## 4. Dependencias
 
-El CI corre `npm audit --omit=dev --audit-level=high` sobre las dependencias de producción de ambos paquetes (job `Dependency audit`).
+El CI corre `npm audit --omit=dev --audit-level=high` sobre las dependencias de producción de ambos paquetes (job `Dependency audit`) y deja el resultado en el resumen de la corrida.
 
-Hoy ese job **no bloquea el merge**: al momento de escribirlo hay 4 avisos de severidad alta en el backend y 5 en el frontend, todos con corrección disponible.
+Estado actual: **sin avisos en dependencias de producción** en ninguno de los dos paquetes.
 
-| Paquete | Aviso |
-| --- | --- |
-| backend | `body-parser` (DoS con bytes sobrantes tras un cuerpo comprimido), `engine.io` (DoS en el *upgrade*), `ws` (agotamiento de memoria por *pongs*) |
-| frontend | `react-router` / `react-router-dom` (DoS en *route manifest* con SSR), `socket.io-client` → `engine.io-client` → `ws` |
+- **Backend:** `npm audit fix` dentro de los rangos ya declarados, sin cambios en `package.json`. Se cerraron los avisos de `body-parser`, `engine.io`, `ws` y `socket.io-adapter`.
+- **Frontend:** se actualizaron `react-router` y `react-router-dom`. La cadena `socket.io-client` → `engine.io-client` fija `ws` en `~8.21.0`, que sigue afectado, así que `package.json` declara `overrides: { "ws": "^8.23.1" }`: la misma versión que ya usa el backend.
 
-Plan: actualizar en un PR aparte, con los tests en verde, y recién entonces quitar `continue-on-error` para que la auditoría sea una puerta obligatoria.
+Quedan 4 avisos **moderados en dependencias de desarrollo** del backend (`drizzle-kit` → `esbuild`). No entran en la imagen de producción, que instala con `npm ci --omit=dev`, y resolverlos exige un salto mayor del generador de migraciones.
+
+El job sigue en modo reporte aunque hoy pase. Es una decisión de calendario: convertirlo en puerta obligatoria hace que cualquier aviso nuevo publicado aguas arriba bloquee todos los PRs, incluidos los que no tocan dependencias, justo en la semana de la entrega. Queda para después del corte 2.
 
 **Escaneo de la imagen:** pendiente. El siguiente paso es un escaneo del contenedor construido (Trivy o equivalente) que cubra también los paquetes del sistema operativo, no sólo los de npm.
