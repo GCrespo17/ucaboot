@@ -1,4 +1,5 @@
 import type { Room } from "../../src/domain/game/model/room.js";
+import type { EndReason } from "../../src/domain/history/gameRecord.js";
 import type { Clock } from "../../src/domain/ports/Clock.js";
 import type { GameNotifier } from "../../src/domain/ports/GameNotifier.js";
 import type { IdGenerator } from "../../src/domain/ports/IdGenerator.js";
@@ -104,6 +105,20 @@ export class RecordingNotifier implements GameNotifier {
 
   gameFinished(room: Room): void {
     this.notifications.push({ method: "gameFinished", pin: room.pin, phase: room.phase });
+  }
+}
+
+// HU-8.4: registra qué partidas se guardaron y permite forzar fallos del almacenamiento
+export class RecordingHistory {
+  readonly recorded: { pin: string; endReason: EndReason }[] = [];
+  failuresLeft = 0;
+
+  async recordFinishedGame(room: Room, endReason: EndReason): Promise<void> {
+    if (this.failuresLeft > 0) {
+      this.failuresLeft--;
+      throw new Error("history unavailable");
+    }
+    this.recorded.push({ pin: room.pin, endReason });
   }
 }
 

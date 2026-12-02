@@ -13,7 +13,7 @@ import { PlayerService } from "../../src/services/playerService.js";
 import { RoomService } from "../../src/services/roomService.js";
 import { toPlayerRoundResult } from "../../src/views/playerViews.js";
 import { T0, makeLobby, makeQuestion, makeQuiz, makeStartedRoom } from "../domain/fixtures.js";
-import { FakeClock, ManualScheduler, RecordingNotifier, SequenceIdGenerator } from "./fakes.js";
+import { FakeClock, ManualScheduler, RecordingHistory, RecordingNotifier, SequenceIdGenerator, SilentLogger } from "./fakes.js";
 
 function setup(store?: RoomStateStore) {
   const rooms = store ?? new InMemoryRoomStateStore();
@@ -21,7 +21,9 @@ function setup(store?: RoomStateStore) {
   const clock = new FakeClock(T0);
   const scheduler = new ManualScheduler();
   const notifier = new RecordingNotifier();
-  const gameService = new GameService({ rooms, lock, clock, scheduler, notifier });
+  const history = new RecordingHistory();
+  const logger = new SilentLogger();
+  const gameService = new GameService({ rooms, lock, clock, scheduler, notifier, history, logger });
   const playerService = new PlayerService({
     rooms,
     lock,
@@ -29,7 +31,7 @@ function setup(store?: RoomStateStore) {
     ids: new SequenceIdGenerator(),
     notifier,
   });
-  return { rooms, lock, clock, scheduler, notifier, gameService, playerService };
+  return { rooms, lock, clock, scheduler, notifier, history, logger, gameService, playerService };
 }
 
 async function errorCodeOf(promise: Promise<unknown>): Promise<string> {
@@ -467,6 +469,8 @@ describe("GameService — cierre de respuestas (HU-6.3)", () => {
       clock,
       scheduler: capturingScheduler,
       notifier: new RecordingNotifier(),
+      history: new RecordingHistory(),
+      logger: new SilentLogger(),
     });
 
     await gameService.startGame("host1", "123456");
@@ -504,6 +508,8 @@ describe("GameService — cierre de respuestas (HU-6.3)", () => {
       clock,
       scheduler: capturingScheduler,
       notifier: new RecordingNotifier(),
+      history: new RecordingHistory(),
+      logger: new SilentLogger(),
     });
 
     await gameService.startGame("host1", "123456");
@@ -839,6 +845,58 @@ describe("GameService.nextQuestion (HU-7.4 & HU-8.3)", () => {
     expect(notifier.notifications).toEqual([
       { method: "gameFinished", pin: "123456", phase: "final" },
     ]);
+  });
+
+  it("debe guardar la partida terminada al llegar a la pantalla final (HU-8.4)", async () => {
+    const { rooms, clock, history, gameService } = setup();
+    const lobby = makeLobby(1);
+    await rooms.insertIfAbsent({ ...lobby, quiz: { ...lobby.quiz, questions: lobby.quiz.questions.slice(0, 1) } });
+    await gameService.startGame("host1", "123456");
+
+    clock.set(T0 + 2_000);
+    await gameService.submitAnswer({ pin: "123456", playerId: "p1", questionIndex: 0, optionId: "a" });
+
+    clock.set(T0 + 12_000);
+    await gameService.nextQuestion("host1", "123456", 0);
+
+    expect(history.recorded).toEqual([{ pin: "123456", endReason: "completed" }]);
+  });
+
+  it("no debe guardar nada mientras la partida sigue en juego", async () => {
+    const { rooms, clock, history, gameService } = setup();
+    await rooms.insertIfAbsent(makeLobby(1));
+    await gameService.startGame("host1", "123456");
+
+    clock.set(T0 + 2_000);
+    await gameService.submitAnswer({ pin: "123456", playerId: "p1", questionIndex: 0, optionId: "a" });
+
+    clock.set(T0 + 12_000);
+    await gameService.nextQuestion("host1", "123456", 0);
+
+    expect(history.recorded).toEqual([]);
+  });
+
+  it("debe mantener la pantalla final y reintentar el guardado si el historial falla (HU-8.4 FA1 y FA2)", async () => {
+    const { rooms, clock, history, logger, gameService } = setup();
+    const lobby = makeLobby(1);
+    await rooms.insertIfAbsent({ ...lobby, quiz: { ...lobby.quiz, questions: lobby.quiz.questions.slice(0, 1) } });
+    await gameService.startGame("host1", "123456");
+
+    clock.set(T0 + 2_000);
+    await gameService.submitAnswer({ pin: "123456", playerId: "p1", questionIndex: 0, optionId: "a" });
+
+    history.failuresLeft = 1;
+    clock.set(T0 + 12_000);
+    const finished = await gameService.nextQuestion("host1", "123456", 0);
+
+    expect(finished.phase).toBe("final");
+    expect(history.recorded).toEqual([]);
+    expect(logger.errors).toHaveLength(1);
+
+    // El anfitrión repite el avance: se reintenta el guardado sin duplicar el registro
+    const retried = await gameService.nextQuestion("host1", "123456", 0);
+    expect(retried).toEqual(finished);
+    expect(history.recorded).toEqual([{ pin: "123456", endReason: "completed" }]);
   });
 
   it("debe ser idempotente ante doble avance sin saltar preguntas ni re-notificar (HU-7.4 FA2)", async () => {
