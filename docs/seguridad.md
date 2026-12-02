@@ -40,3 +40,18 @@ Número de proxies propios delante del backend que agregan la IP del cliente a `
 - **Los contadores viven en memoria de cada instancia.** Con una instancia es exacto. Con varias, cada una cuenta por su lado, y el límite efectivo se multiplica por el número de instancias. Al escalar horizontalmente, los contadores pasan a Redis (`INCR` + `EXPIRE`), igual que el estado de las salas.
 - **Un reinicio del backend reinicia los contadores.**
 - **El límite por IP no distingue usuarios detrás de la misma IP** (un salón, una red móvil con NAT). Por eso el límite de uniones solo cuenta fallos y el general es holgado.
+
+## 4. Dependencias
+
+El CI corre `npm audit --omit=dev --audit-level=high` sobre las dependencias de producción de ambos paquetes (job `Dependency audit`).
+
+Hoy ese job **no bloquea el merge**: al momento de escribirlo hay 4 avisos de severidad alta en el backend y 5 en el frontend, todos con corrección disponible.
+
+| Paquete | Aviso |
+| --- | --- |
+| backend | `body-parser` (DoS con bytes sobrantes tras un cuerpo comprimido), `engine.io` (DoS en el *upgrade*), `ws` (agotamiento de memoria por *pongs*) |
+| frontend | `react-router` / `react-router-dom` (DoS en *route manifest* con SSR), `socket.io-client` → `engine.io-client` → `ws` |
+
+Plan: actualizar en un PR aparte, con los tests en verde, y recién entonces quitar `continue-on-error` para que la auditoría sea una puerta obligatoria.
+
+**Escaneo de la imagen:** pendiente. El siguiente paso es un escaneo del contenedor construido (Trivy o equivalente) que cubra también los paquetes del sistema operativo, no sólo los de npm.
