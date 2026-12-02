@@ -10,6 +10,9 @@ export const loginSchema = z.object({
   password: z.string().min(1, "Escribe tu contraseña."),
 });
 
+// HU-1.4 FA2: el correo se valida antes de pedir el enlace; no se simula un envío.
+export const resetRequestSchema = z.object({ email });
+
 // Contraseña nueva: la usan el registro (HU-1.1) y el cambio de contraseña (HU-1.6)
 export const newPassword = z
   .string()

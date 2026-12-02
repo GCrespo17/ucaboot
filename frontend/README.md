@@ -20,6 +20,8 @@ Una View importa su ViewModel y componentes de `ui/`. Un ViewModel importa de `m
 | --- | --- | --- |
 | `/` | Inicio: unirse a una partida o entrar como anfitrión | Pública |
 | `/login`, `/registro` | Inicio de sesión y registro del anfitrión | Pública |
+| `/recuperar` | Pedir el enlace para restablecer la contraseña | Pública |
+| `/recuperar/nueva` | Elegir la contraseña nueva desde el enlace del correo | Pública (sesión de recuperación) |
 | `/jugar` | Unirse a una partida con PIN y apodo | Pública |
 | `/anfitrion/cuestionarios` | Biblioteca de cuestionarios | Anfitrión |
 | `/anfitrion/cuestionarios/:quizId` | Editor de un cuestionario | Anfitrión |
@@ -59,6 +61,28 @@ Cambiar la contraseña (`model/auth/password.ts` y `changePassword()` en `authSe
 - La actual se comprueba iniciando sesión otra vez; después se guarda la nueva con `updateUser({ password })` y se cierran las demás sesiones con `signOut({ scope: "others" })`. Esta sesión sigue abierta.
 - Si el guardado falla, no se cierra ninguna sesión. Si la contraseña cambió pero no se pudieron cerrar las otras sesiones, la pantalla ofrece reintentar solo ese paso.
 - Como el paso de comprobación deja una sesión recién iniciada, el cambio funciona aunque en la nube esté activo **Secure password change** (que pide reautenticarse cuando la sesión es vieja).
+
+## Recuperar contraseña
+
+`ResetPasswordRequestView` (`/recuperar`) pide el correo y `ResetPasswordView` (`/recuperar/nueva`) elige la contraseña nueva desde el enlace del correo (HU-1.4). Las reglas están en `model/auth/credentials.ts` (`resetRequestSchema`) y `model/auth/password.ts` (`recoveryPasswordSchema`).
+
+- El mensaje posterior al envío es el mismo exista o no la cuenta, así que la pantalla nunca confirma qué correos están registrados. Solo se avisa un fallo cuando el envío se limita por ritmo o la red falla.
+- Un correo vacío o con formato inválido se señala antes de llamar a Supabase.
+- El enlace deja una sesión de un solo uso: mientras exista, la pantalla deja elegir la contraseña; si no, avisa que el enlace se usó o venció y ofrece pedir otro.
+- Al guardar, la contraseña anterior deja de valer y se cierran todas las sesiones de la cuenta, incluida la de la recuperación (`signOut({ scope: "global" })`). Se vuelve al inicio de sesión con un aviso.
+- La contraseña nueva sigue la misma política que el registro.
+
+En la nube, en Supabase → **Authentication**, hace falta:
+
+| Ajuste | Valor |
+| --- | --- |
+| Site URL | `https://ucaboot.vercel.app` |
+| Redirect URLs | `https://ucaboot.vercel.app/recuperar/nueva` y la URL local (`http://localhost:5173/recuperar/nueva` con `npm run dev`, `http://localhost:8080/recuperar/nueva` con Docker) |
+| SMTP | servidor propio (o el de prueba); sin SMTP propio Supabase limita mucho los envíos |
+| Email OTP Expiration | `1800` segundos, para que el enlace venza a los 30 minutos de la historia |
+| Plantilla *Reset password* | debe incluir `{{ .ConfirmationURL }}` |
+
+Sin esos ajustes el código funciona igual, pero el correo no sale o el enlace vuelve a otra pantalla.
 
 ## Acceso al API
 

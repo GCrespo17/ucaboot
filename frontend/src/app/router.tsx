@@ -2,6 +2,8 @@ import { createBrowserRouter, Navigate } from "react-router-dom";
 import { AccountView } from "../features/account/AccountView";
 import { LoginView } from "../features/auth/LoginView";
 import { RegisterView } from "../features/auth/RegisterView";
+import { ResetPasswordRequestView } from "../features/auth/ResetPasswordRequestView";
+import { ResetPasswordView } from "../features/auth/ResetPasswordView";
 import { HomeView } from "../features/home/HomeView";
 import { LibraryView } from "../features/library/LibraryView";
 import { QuizDetailView } from "../features/library/QuizDetailView";
@@ -25,8 +27,12 @@ export const router = createBrowserRouter([
         children: [
           { path: "/login", element: <LoginView /> },
           { path: "/registro", element: <RegisterView /> },
+          { path: "/recuperar", element: <ResetPasswordRequestView /> },
         ],
       },
+      // HU-1.4: el enlace del correo abre una sesión de recuperación. Esta pantalla va fuera de
+      // RedirectIfHost, porque esa sesión llevaría al panel antes de elegir la contraseña nueva.
+      { path: "/recuperar/nueva", element: <ResetPasswordView /> },
       { path: "/jugar", element: <ParticipantContainer /> },
     ],
   },

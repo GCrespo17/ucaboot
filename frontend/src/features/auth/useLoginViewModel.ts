@@ -50,7 +50,8 @@ export function useLoginViewModel() {
     errors,
     formError,
     submitting,
-    notice: isAuthConfigured ? null : AUTH_ERROR_MESSAGES.noConfigurado,
+    // Tras recuperar la contraseña (HU-1.4) el aviso llega en el estado de la navegación
+    notice: isAuthConfigured ? ((location.state as { notice?: string } | null)?.notice ?? null) : AUTH_ERROR_MESSAGES.noConfigurado,
     canSubmit: isAuthConfigured && !submitting,
     // Se pasa al enlace de registro para no perder la pantalla a la que se quería llegar
     linkState: location.state as unknown,

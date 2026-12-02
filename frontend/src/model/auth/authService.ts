@@ -92,3 +92,42 @@ export async function signOut(): Promise<AuthResult> {
   const { error } = await supabase.auth.signOut({ scope: "local" });
   return error ? { ok: false, error: toAuthErrorCode(error) } : { ok: true };
 }
+
+// Pantalla a la que vuelve el enlace del correo; la ruta está en app/router.tsx
+const RECOVERY_URL = "/recuperar/nueva";
+
+// HU-1.4. El mensaje posterior al envío es el mismo exista o no la cuenta (FA1), por eso un
+// fallo que no sea de ritmo o de red se informa como envío correcto: no se revela qué
+// correos están registrados.
+export async function requestPasswordReset(email: string): Promise<AuthResult> {
+  if (!supabase) return NOT_CONFIGURED;
+  const { error } = await supabase.auth.resetPasswordForEmail(email, {
+    redirectTo: `${window.location.origin}${RECOVERY_URL}`,
+  });
+  if (!error) return { ok: true };
+
+  const code = toAuthErrorCode(error);
+  return code === "limite" || code === "red" ? { ok: false, error: code } : { ok: true };
+}
+
+// Sesión de recuperación: existe solo mientras el enlace del correo es válido y no se usó
+export async function hasRecoverySession(): Promise<boolean> {
+  if (!supabase) return false;
+  const { data } = await supabase.auth.getSession();
+  return Boolean(data.session);
+}
+
+// HU-1.4. Sin esa sesión el enlace venció o ya se usó (FA3 y FA4). Al guardar, la contraseña
+// anterior deja de valer y se cierran todas las sesiones de la cuenta (paso 7).
+export async function completePasswordReset(password: string): Promise<AuthResult> {
+  if (!supabase) return NOT_CONFIGURED;
+  if (!(await hasRecoverySession())) return { ok: false, error: "enlaceInvalido" };
+
+  const { error } = await supabase.auth.updateUser({ password });
+  if (error) return { ok: false, error: toAuthErrorCode(error) };
+
+  // scope "global": cierra también la sesión de la recuperación, así la pantalla siguiente es
+  // el inicio de sesión (paso 8). Si falla, la contraseña nueva ya quedó guardada.
+  await supabase.auth.signOut({ scope: "global" });
+  return { ok: true };
+}

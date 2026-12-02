@@ -41,6 +41,11 @@ export function LoginView() {
       </form>
 
       <p className={styles.switch}>
+        ¿Olvidaste tu contraseña?{" "}
+        <Link to="/recuperar">Recupérala</Link>
+      </p>
+
+      <p className={styles.switch}>
         ¿No tienes cuenta?{" "}
         <Link to="/registro" state={vm.linkState}>
           Crea una
