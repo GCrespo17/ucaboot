@@ -59,12 +59,11 @@ jobs:
       - run: npm run build
 
   # Report-only for now: production dependencies currently carry high-severity advisories,
-  # so this job cannot block merges yet. Make it a gate (remove continue-on-error) once the
-  # versions are updated. Each directory reports on its own.
+  # so this job cannot block merges yet. The step fails and prints a summary, but the job
+  # stays green. Make it a gate (drop continue-on-error) once the versions are updated.
   audit:
     name: Dependency audit (report only)
     runs-on: ubuntu-latest
-    continue-on-error: true
     strategy:
       fail-fast: false
       matrix:
@@ -77,9 +76,23 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
-      # Reads package-lock.json, so it needs no install
+      # Reads package-lock.json, so it needs no install. The report also goes to the run
+      # summary so a red step is not the only place to look.
       - name: Audit production dependencies
-        run: npm audit --omit=dev --audit-level=high
+        continue-on-error: true
+        run: |
+          set +e
+          npm audit --omit=dev --audit-level=high > audit.txt 2>&1
+          status=$?
+          cat audit.txt
+          {
+            echo "### Dependencias de producción · ${{ matrix.directory }}"
+            echo
+            echo '```'
+            cat audit.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit $status
 
   docker:
     name: Docker images (build and publish)
