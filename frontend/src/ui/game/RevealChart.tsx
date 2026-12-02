@@ -9,13 +9,22 @@ export type RevealBar = {
   isCorrect: boolean;
 };
 
-type RevealChartProps = { bars: RevealBar[]; noAnswerLabel: string };
+type RevealChartProps = {
+  bars: RevealBar[];
+  noAnswerLabel: string;
+  // Historial: el gráfico acompaña a una lista de opciones y no necesita tamaño de proyector
+  compact?: boolean;
+};
 
 // HU-7.1: cuántos eligieron cada opción, con las correctas marcadas, y cuántos no respondieron.
 // Solo presenta: los conteos y los altos llegan calculados.
-export function RevealChart({ bars, noAnswerLabel }: RevealChartProps) {
+export function RevealChart({ bars, noAnswerLabel, compact = false }: RevealChartProps) {
   return (
-    <figure className={styles.chart}>
+    // En historial, la lista de opciones ya anuncia los conteos; no repetirlos al lector de pantalla
+    <figure
+      aria-hidden={compact || undefined}
+      className={[styles.chart, compact && styles.compact].filter(Boolean).join(" ")}
+    >
       <ul className={styles.bars}>
         {bars.map((bar) => (
           <li
