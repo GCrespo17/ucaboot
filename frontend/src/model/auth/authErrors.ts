@@ -10,6 +10,7 @@ export type AuthErrorCode =
   | "correoInvalido"
   | "limite"
   | "sesionCerrada"
+  | "enlaceInvalido"
   | "red"
   | "noConfigurado"
   | "desconocido";
@@ -48,6 +49,7 @@ export const AUTH_ERROR_MESSAGES: Record<AuthErrorCode, string> = {
   correoInvalido: "Escribe un correo válido.",
   limite: "Demasiados intentos. Espera un momento y vuelve a intentar.",
   sesionCerrada: "Tu sesión venció. Inicia sesión de nuevo.",
+  enlaceInvalido: "El enlace ya se usó o venció. Pide uno nuevo.",
   red: "No se pudo conectar con el servidor. Revisa tu conexión y vuelve a intentar.",
   noConfigurado: "El inicio de sesión no está configurado en este entorno.",
   desconocido: "Algo salió mal. Vuelve a intentar.",

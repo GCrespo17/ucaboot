@@ -1,9 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { fieldErrors } from "../forms";
-import { loginSchema, PASSWORD_POLICY, registerSchema } from "./credentials";
+import { loginSchema, PASSWORD_POLICY, registerSchema, resetRequestSchema } from "./credentials";
 
 function registerErrors(input: { email: string; password: string; confirm: string }) {
   const result = registerSchema.safeParse(input);
+  return result.success ? {} : fieldErrors(result.error);
+}
+
+function resetErrors(input: { email: string }) {
+  const result = resetRequestSchema.safeParse(input);
   return result.success ? {} : fieldErrors(result.error);
 }
 
@@ -64,5 +69,16 @@ describe("registerSchema", () => {
       password: "Escribe una contraseña.",
       confirm: "Repite la contraseña.",
     });
+  });
+});
+
+describe("resetRequestSchema (HU-1.4)", () => {
+  it("normaliza el correo igual que el ingreso", () => {
+    expect(resetRequestSchema.parse({ email: "  Ana@UCAB.edu.ve " }).email).toBe("ana@ucab.edu.ve");
+  });
+
+  it("FA2: rechaza un correo vacío o con formato inválido", () => {
+    expect(resetErrors({ email: "   " })).toEqual({ email: "Escribe tu correo." });
+    expect(resetErrors({ email: "ana-ucab" })).toEqual({ email: "Escribe un correo válido." });
   });
 });
