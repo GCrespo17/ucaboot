@@ -116,6 +116,8 @@ describe('participantReducer', () => {
             status: 'resultado', 
             pin: '999999', 
             nickname: 'Pablo', 
+            playerToken: null,
+            playerId: null,
             currentQuestion: null, 
             selectedOptionId: 'opt-1', 
             lastRoundResult: { 
