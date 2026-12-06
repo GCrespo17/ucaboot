@@ -33,25 +33,51 @@ export const ParticipantContainer: React.FC = () => {
         socket.connect(); 
       } 
       setupParticipantSocketListeners(); 
-
-      socket.on('disconnect', (reason) => { 
-        const currentStatus = useParticipantStore.getState().status;
-        if (reason !== 'io client disconnect' && currentStatus !== 'abandonó' && currentStatus !== 'expulsado') { 
-          console.log('Desconectado del servidor, intentando reconectar...');
+ 
+      const handleOffline = () => { 
+        console.log('[Network] El navegador pasó a Offline.'); 
+        const currentStatus = useParticipantStore.getState().status; 
+        if (currentStatus !== 'abandonó' && currentStatus !== 'expulsado') { 
           useParticipantStore.getState().dispatch({ type: 'SET_RECONNECTING', payload: true }); 
         } 
-      });
+      };
       
+      const handleOnline = () => { 
+        console.log('[Network] El navegador recuperó señal (Online).'); 
+        useParticipantStore.getState().dispatch({ type: 'SET_RECONNECTING', payload: false });
+        
+        if (!socket.connected) { 
+          socket.connect(); 
+        } 
+      }; 
+      
+      // Registrar escuchadores del navegador 
+      window.addEventListener('offline', handleOffline); 
+      window.addEventListener('online', handleOnline); 
+      
+      // Escuchadores propios de Socket.IO 
+      socket.on('disconnect', (reason) => { 
+        const currentStatus = useParticipantStore.getState().status; 
+        if (
+           reason !== 'io client disconnect' && 
+           currentStatus !== 'abandonó' && 
+           currentStatus !== 'expulsado' 
+          ) { 
+            useParticipantStore.getState().dispatch({ type: 'SET_RECONNECTING', payload: true }); 
+        } 
+      }); 
+        
       socket.on('connect', () => { 
         useParticipantStore.getState().dispatch({ type: 'SET_RECONNECTING', payload: false }); 
-      });
+      }); 
       
-      // Exponer la instancia de Zustand en window solo durante desarrollo 
       if (import.meta.env.DEV) { 
-        (window as unknown as { useParticipantStore: typeof useParticipantStore }).useParticipantStore = useParticipantStore; 
+        (window as any).useParticipantStore = useParticipantStore; 
       } 
-
+      
       return () => { 
+        window.removeEventListener('offline', handleOffline); 
+        window.removeEventListener('online', handleOnline); 
         socket.removeAllListeners('disconnect'); 
         socket.removeAllListeners('connect'); 
       };

@@ -31,6 +31,8 @@ export type ParticipantStatus =
         status: ParticipantStatus; 
         pin: string | null; 
         nickname: string | null; 
+        playerToken: string | null;
+        playerId: string | null;
         currentQuestion: QuestionData | null; 
         selectedOptionId: string | null; 
         lastRoundResult: RoundResult | null; 
@@ -43,6 +45,8 @@ export type ParticipantStatus =
         status: 'esperando', 
         pin: null, 
         nickname: null, 
+        playerToken: null, 
+        playerId: null, 
         currentQuestion: null, 
         selectedOptionId: null, 
         lastRoundResult: null, 
@@ -52,7 +56,7 @@ export type ParticipantStatus =
     };
     
     export type ParticipantAction = 
-        | { type: 'JOIN_ROOM'; payload: { pin: string; nickname: string } } 
+        | { type: 'JOIN_ROOM'; payload: { pin: string; nickname: string; playerToken?: string; playerId?: string } } 
         | { type: 'QUESTION_OPEN'; payload: QuestionData } 
         | { type: 'SUBMIT_ANSWER'; payload: { optionId: string } } 
         | { type: 'ROUND_RESULT'; payload: RoundResult } 
@@ -72,9 +76,11 @@ export type ParticipantStatus =
             case 'JOIN_ROOM': 
                 return { 
                     ...state, 
-                    status: 'esperando', 
+                    status: state.status === 'esperando' ? 'esperando' : state.status,
                     pin: action.payload.pin, 
                     nickname: action.payload.nickname, 
+                    playerToken: action.payload.playerToken || state.playerToken, 
+                    playerId: action.payload.playerId || state.playerId, 
                 }; 
 
             case 'QUESTION_OPEN': 

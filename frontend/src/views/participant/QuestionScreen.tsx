@@ -18,7 +18,6 @@ export const QuestionScreen: React.FC<QuestionScreenProps> = ({ onSelectOption, 
       navigator.vibrate(50);
     }
     onSelectOption(optionId);
-    console.log(`Opción seleccionada: ${optionId}`);
   };
 
   const getOptionId = (index: number, fallback: string): string => { 

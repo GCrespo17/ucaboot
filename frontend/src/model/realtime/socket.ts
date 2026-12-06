@@ -3,6 +3,8 @@ import { API_URL } from "../api/config";
 import { getAccessToken } from "../auth/supabase";
 import { useParticipantStore } from "../participant/useParticipantStore";
 
+export type RoomPhase = "lobby" | "question" | "reveal" | "final" | "closed";
+
 // Connects to the backend (same origin, or VITE_API_URL if it's on another domain).
 // The host sends their Supabase access token in the handshake; participants have none.
 
@@ -41,6 +43,85 @@ function parseBackendError(error: any): string {
 }
 
 
+function syncParticipantStateFromRoom(roomSnapshot: any) { 
+  if (!roomSnapshot) return; 
+  
+  const phase: RoomPhase = roomSnapshot.phase;
+  
+  console.log(`[Socket Sync] Sincronizando estado. Fase del servidor: "${phase}"`); 
+  
+  // 1. Si el juego ya terminó mientras estabas offline -> Mostrar Pantalla Final 
+  if (phase === 'final' || phase === 'closed') { 
+    const resData = roomSnapshot.finalResult || roomSnapshot.result || roomSnapshot.playerResult || roomSnapshot;
+
+    const state = useParticipantStore.getState(); 
+    const fallbackScore = state.lastRoundResult?.totalScore || 0; 
+    const fallbackRank = state.lastRoundResult?.rank || 1;
+
+    useParticipantStore.getState().dispatch({ 
+      type: 'GAME_OVER', 
+      payload: { 
+        totalScore: resData.totalScore ?? resData.score ?? resData.playerScore ?? fallbackScore, 
+        finalRank: resData.finalRank ?? resData.rank ?? resData.playerRank ?? fallbackRank, 
+        totalPlayers: resData.totalPlayers ?? 1,
+      }, 
+    }); 
+    return; 
+  } 
+  
+  // 2. Si la ronda se cerró y está en revelación de resultados -> Mostrar Resultado de Ronda 
+  if (phase === 'reveal') { 
+    const roundData = roomSnapshot.playerResult || roomSnapshot.result || roomSnapshot;
+    if (roundData && typeof roundData.isCorrect === 'boolean') { 
+      useParticipantStore.getState().dispatch({ 
+        type: 'ROUND_RESULT', 
+        payload: { 
+          isCorrect: roundData.isCorrect, 
+          scoreGained: roundData.scoreGained ?? 0, 
+          totalScore: roundData.totalScore ?? 0, 
+          rank: roundData.rank ?? 1, 
+        }, 
+      }); 
+    } 
+    return; 
+  } 
+  
+  // 3. Si hay una nueva pregunta activa que no se había visto 
+  if (phase === 'question' && roomSnapshot.question) { 
+    useParticipantStore.getState().dispatch({ 
+      type: 'QUESTION_OPEN', 
+      payload: roomSnapshot.question, 
+    }); 
+    return;
+  } 
+}
+
+
+
+socket.on('connect', () => { 
+  const { pin, nickname, playerToken } = useParticipantStore.getState(); 
+  
+  if (pin && nickname) { 
+    console.log('⚡ [Socket] Reconectado. Re-vinculando jugador con token...');
+
+    socket.emit( 
+      'player:join', 
+      { pin, nickname, token: playerToken || undefined }, 
+      (response?: { ok?: boolean; token?: string; playerId?: string; room?: any; error?: any }) => { 
+        if (response && response.ok !== false) { 
+          console.log('[Socket] Reconexión exitosa en el backend.'); 
+          const roomSnapshot = response.room; 
+          syncParticipantStateFromRoom(roomSnapshot);
+        } else { 
+          console.warn('[Socket] El servidor no pudo re-vincular la sesión:', response?.error);
+        }
+        useParticipantStore.getState().dispatch({ type: 'SET_RECONNECTING', payload: false }); 
+      } 
+    ); 
+  } else { 
+    useParticipantStore.getState().dispatch({ type: 'SET_RECONNECTING', payload: false }); 
+  } 
+});
 
 /* Registra los escuchadores de eventos emitidos por el servidor 
 y actualiza el reducer de Zustand del participante. */ 
@@ -89,15 +170,23 @@ export const emitJoinRoom = (pin: string, nickname: string, onError?: (errorMsg:
     socket.connect(); 
   } 
 
+  const currentToken = useParticipantStore.getState().playerToken;
+
   socket.emit(
     'player:join', 
-    { pin, nickname },
-  (response?: { ok?: boolean; error?: any }) => {
+    { pin, nickname, token: currentToken || undefined },
+  (response?: { ok?: boolean; token?: string; playerId?: string; room?: any; error?: any }) => {
     if (response && response.ok !== false) {
+      const token = response.token; 
+      const playerId = response.playerId; 
+      const roomSnapshot = response.room;
+
       useParticipantStore.getState().dispatch({ 
         type: 'JOIN_ROOM', 
-        payload: { pin, nickname }, 
+        payload: { pin, nickname, playerToken: token, playerId}, 
       }); 
+
+      syncParticipantStateFromRoom(roomSnapshot);
     } else {
       const msg = parseBackendError(response?.error);
 
@@ -126,7 +215,6 @@ export const emitSubmitAnswer = (optionId: string) => {
       payload: { optionId }, 
     }); 
 
-    console.log(`Respuesta enviada: Pregunta ${questionIndex}, Opción ${optionId}`);
   } 
 };
 
