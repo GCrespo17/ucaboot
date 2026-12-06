@@ -29,8 +29,61 @@ describe("InMemoryRoomStateStore", () => {
     await store.insertIfAbsent(makeRoom());
     await store.save(withPlayer(makeRoom(), "p1", "Ana"));
 
-    expect(await store.findPlayerByToken("token-p1")).toEqual({ pin: "123456", playerId: "p1" });
-    expect(await store.findPlayerByToken("nope")).toBeNull();
+    expect(await store.lookupToken("token-p1")).toEqual({
+      status: "active",
+      pin: "123456",
+      playerId: "p1",
+      roomCreatedAt: 1_000_000,
+    });
+    expect(await store.lookupToken("nope")).toBeNull();
+  });
+
+  it("debe aplicar cambios de token atómicamente en save (kick, remove, closeRoom)", async () => {
+    const store = new InMemoryRoomStateStore();
+    const room = withPlayer(withPlayer(makeRoom(), "p1", "Ana"), "p2", "Beto");
+    await store.insertIfAbsent(room);
+
+    await store.save({ ...room, players: room.players.filter((player) => player.id !== "p1") }, {
+      kind: "kick",
+      token: "token-p1",
+    });
+    expect(await store.lookupToken("token-p1")).toEqual({
+      status: "kicked",
+      pin: "123456",
+      roomCreatedAt: room.createdAt,
+    });
+    expect(await store.lookupToken("token-p2")).toEqual({
+      status: "active",
+      pin: "123456",
+      playerId: "p2",
+      roomCreatedAt: room.createdAt,
+    });
+
+    await store.save({ ...room, players: [] }, { kind: "remove", token: "token-p2" });
+    expect(await store.lookupToken("token-p2")).toBeNull();
+    expect(await store.lookupToken("token-p1")).toEqual({
+      status: "kicked",
+      pin: "123456",
+      roomCreatedAt: room.createdAt,
+    });
+
+    await store.save({ ...room, phase: "closed" }, {
+      kind: "closeRoom",
+      tokens: ["token-p1", "token-p2"],
+      reason: "hostClosed",
+    });
+    expect(await store.lookupToken("token-p1")).toEqual({
+      status: "roomClosed",
+      pin: "123456",
+      roomCreatedAt: room.createdAt,
+      reason: "hostClosed",
+    });
+    expect(await store.lookupToken("token-p2")).toEqual({
+      status: "roomClosed",
+      pin: "123456",
+      roomCreatedAt: room.createdAt,
+      reason: "hostClosed",
+    });
   });
 
   it("debe encontrar la sala abierta del anfitrión y no la finalizada", async () => {

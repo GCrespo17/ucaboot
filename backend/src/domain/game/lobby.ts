@@ -29,3 +29,41 @@ export function joinRoom(
     player,
   };
 }
+
+function withoutPlayer(room: Room, playerId: string): { room: Room; removed: Player | null } {
+  const removed = room.players.find((player) => player.id === playerId) ?? null;
+  if (!removed) return { room, removed: null };
+  return {
+    room: { ...room, players: room.players.filter((player) => player.id !== playerId) },
+    removed,
+  };
+}
+
+export function kickPlayer(
+  room: Room,
+  playerId: string,
+): Result<{ room: Room; kicked: Player | null }> {
+  if (room.phase !== "lobby") return { ok: false, code: "GAME_ALREADY_STARTED" };
+  const { room: updated, removed } = withoutPlayer(room, playerId);
+  return { ok: true, room: updated, kicked: removed };
+}
+
+export function leaveRoom(
+  room: Room,
+  playerId: string,
+): Result<{ room: Room; left: Player | null }> {
+  if (room.phase === "closed") return { ok: true, room, left: null };
+  if (room.phase !== "lobby") return { ok: false, code: "GAME_ALREADY_STARTED" };
+  const { room: updated, removed } = withoutPlayer(room, playerId);
+  return { ok: true, room: updated, left: removed };
+}
+
+export function closeLobby(room: Room): Result<{ room: Room; closedNow: boolean }> {
+  if (room.phase === "closed") return { ok: true, room, closedNow: false };
+  if (room.phase !== "lobby") return { ok: false, code: "GAME_ALREADY_STARTED" };
+  return {
+    ok: true,
+    room: { ...room, phase: "closed" },
+    closedNow: true,
+  };
+}

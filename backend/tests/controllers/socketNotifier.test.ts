@@ -4,6 +4,7 @@ import { advance, closeQuestion } from "../../src/domain/game/gameFlow.js";
 import type { GameServer } from "../../src/controllers/sockets/socket.js";
 import { SocketNotifier } from "../../src/controllers/sockets/socketNotifier.js";
 import { T0, makeStartedRoom } from "../domain/fixtures.js";
+import { SilentLogger } from "../services/fakes.js";
 
 interface EmittedEvent {
   room: string;
@@ -11,7 +12,13 @@ interface EmittedEvent {
   payload: unknown;
 }
 
-function createFakeServer() {
+interface FakeRemoteSocket {
+  data: { player: { pin: string; playerId: string } | null };
+  leftRooms: string[];
+  leave(room: string): void;
+}
+
+function createFakeServer(socketsByRoom: Record<string, FakeRemoteSocket[]> = {}) {
   const emitted: EmittedEvent[] = [];
   const io = {
     to(room: string) {
@@ -21,14 +28,21 @@ function createFakeServer() {
         },
       };
     },
+    in(sourceRoom: string) {
+      return {
+        async fetchSockets() {
+          return socketsByRoom[sourceRoom] ?? [];
+        },
+      };
+    },
   } as unknown as GameServer;
-  return { io, emitted };
+  return { io, emitted, logger: new SilentLogger() };
 }
 
 describe("SocketNotifier", () => {
   it("envía vistas separadas de question:opened al anfitrión y a los participantes", () => {
-    const { io, emitted } = createFakeServer();
-    const notifier = new SocketNotifier(io);
+    const { io, emitted, logger } = createFakeServer();
+    const notifier = new SocketNotifier(io, logger);
     const room = makeStartedRoom(2);
 
     notifier.questionOpened(room, T0);
@@ -58,8 +72,8 @@ describe("SocketNotifier", () => {
   });
 
   it("envía question:answerCount solo al anfitrión sin revelar qué eligió nadie", () => {
-    const { io, emitted } = createFakeServer();
-    const notifier = new SocketNotifier(io);
+    const { io, emitted, logger } = createFakeServer();
+    const notifier = new SocketNotifier(io, logger);
     const started = makeStartedRoom(2);
     const answered = submitAnswer(started, {
       playerId: "p1",
@@ -85,8 +99,8 @@ describe("SocketNotifier", () => {
   });
 
   it("envía question:revealed solo al anfitrión y round:result personalizado a cada jugador del roster (HU-7.1 / HU-7.2)", () => {
-    const { io, emitted } = createFakeServer();
-    const notifier = new SocketNotifier(io);
+    const { io, emitted, logger } = createFakeServer();
+    const notifier = new SocketNotifier(io, logger);
     const started = makeStartedRoom(2);
     const answered = submitAnswer(started, {
       playerId: "p1",
@@ -116,6 +130,10 @@ describe("SocketNotifier", () => {
           noAnswerCount: 1,
           rosterSize: 2,
           isLastQuestion: false,
+          leaderboard: [
+            { rank: 1, playerId: "p1", nickname: "Player1", totalScore: 800 },
+            { rank: 2, playerId: "p2", nickname: "Player2", totalScore: 0 },
+          ],
         },
       },
       {
@@ -146,8 +164,8 @@ describe("SocketNotifier", () => {
   });
 
   it("envía game:finished solo al anfitrión y game:over personalizado a cada jugador del roster (HU-7.4 / HU-8.3)", () => {
-    const { io, emitted } = createFakeServer();
-    const notifier = new SocketNotifier(io);
+    const { io, emitted, logger } = createFakeServer();
+    const notifier = new SocketNotifier(io, logger);
     const base = makeStartedRoom(2);
     const singleQuestion = { ...base, quiz: { ...base.quiz, questions: base.quiz.questions.slice(0, 1) } };
     const answered = submitAnswer(singleQuestion, {
@@ -186,5 +204,46 @@ describe("SocketNotifier", () => {
         payload: { nickname: "Player2", totalScore: 0, finalRank: 2, totalPlayers: 2 },
       },
     ]);
+  });
+
+  it("emite player:kicked al expulsado, limpia socket.data.player y lo saca de las salas (HU-4.5 / HU-5.4)", async () => {
+    const remote: FakeRemoteSocket = {
+      data: { player: { pin: "123456", playerId: "p1" } },
+      leftRooms: [],
+      leave(room) {
+        this.leftRooms.push(room);
+      },
+    };
+    const { io, emitted, logger } = createFakeServer({ "player:p1": [remote] });
+    const notifier = new SocketNotifier(io, logger);
+
+    notifier.playerKicked("123456", "p1");
+    await Promise.resolve();
+
+    expect(emitted).toEqual([{ room: "player:p1", event: "player:kicked", payload: {} }]);
+    expect(remote.data.player).toBeNull();
+    expect(remote.leftRooms).toEqual(["pin:123456:players", "player:p1"]);
+  });
+
+  it("emite room:closed a participantes y anfitrión, limpia socket.data.player y los saca de las salas (HU-4.7)", async () => {
+    const remote: FakeRemoteSocket = {
+      data: { player: { pin: "123456", playerId: "p1" } },
+      leftRooms: [],
+      leave(room) {
+        this.leftRooms.push(room);
+      },
+    };
+    const { io, emitted, logger } = createFakeServer({ "pin:123456:players": [remote] });
+    const notifier = new SocketNotifier(io, logger);
+
+    notifier.roomClosed("123456", "hostClosed");
+    await Promise.resolve();
+
+    expect(emitted).toEqual([
+      { room: "pin:123456:players", event: "room:closed", payload: { reason: "hostClosed" } },
+      { room: "pin:123456:host", event: "room:closed", payload: { reason: "hostClosed" } },
+    ]);
+    expect(remote.data.player).toBeNull();
+    expect(remote.leftRooms).toEqual(["pin:123456:players", "player:p1"]);
   });
 });

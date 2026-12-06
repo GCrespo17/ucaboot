@@ -138,7 +138,7 @@ describe("GameService.startGame", () => {
         throw new Error("storage unavailable");
       },
       findOpenByHost: (hostId) => base.findOpenByHost(hostId),
-      findPlayerByToken: (token) => base.findPlayerByToken(token),
+      lookupToken: (token) => base.lookupToken(token),
     };
     const { scheduler, notifier, gameService } = setup(failingStore);
 
@@ -308,7 +308,7 @@ describe("GameService.submitAnswer", () => {
         throw new Error("storage unavailable");
       },
       findOpenByHost: (hostId) => base.findOpenByHost(hostId),
-      findPlayerByToken: (token) => base.findPlayerByToken(token),
+      lookupToken: (token) => base.lookupToken(token),
     };
     const { notifier, gameService } = setup(failingStore);
 
@@ -421,7 +421,7 @@ describe("GameService — cierre de respuestas (HU-6.3)", () => {
         await base.save(room);
       },
       findOpenByHost: (hostId) => base.findOpenByHost(hostId),
-      findPlayerByToken: (token) => base.findPlayerByToken(token),
+      lookupToken: (token) => base.lookupToken(token),
     };
     const { scheduler, notifier, gameService } = setup(store);
     await gameService.startGame("host1", "123456");
@@ -449,7 +449,7 @@ describe("GameService — cierre de respuestas (HU-6.3)", () => {
         await base.save(room);
       },
       findOpenByHost: (hostId) => base.findOpenByHost(hostId),
-      findPlayerByToken: (token) => base.findPlayerByToken(token),
+      lookupToken: (token) => base.lookupToken(token),
     };
     let capturedTask: (() => Promise<void>) | null = null;
     const clock = new FakeClock(T0);
@@ -533,7 +533,7 @@ describe("GameService — cierre de respuestas (HU-6.3)", () => {
         await base.save(room);
       },
       findOpenByHost: (hostId) => base.findOpenByHost(hostId),
-      findPlayerByToken: (token) => base.findPlayerByToken(token),
+      lookupToken: (token) => base.lookupToken(token),
     };
     const { clock, scheduler, notifier, gameService } = setup(store);
     await gameService.startGame("host1", "123456");
@@ -698,7 +698,7 @@ describe("GameService — puntaje por velocidad (HU-6.4)", () => {
   });
 
   it("debe usar la copia jugable aunque se edite el cuestionario vivo tras abrir la sala (HU-6.4 FA3)", async () => {
-    const { rooms, lock, clock, gameService, playerService } = setup();
+    const { rooms, lock, clock, notifier, gameService, playerService } = setup();
     let liveQuiz: PlayableQuiz = makeQuiz(1);
     const mutableRepo: QuizRepository = {
       async findPlayableQuiz(quizId, ownerId) {
@@ -711,6 +711,7 @@ describe("GameService — puntaje por velocidad (HU-6.4)", () => {
       lock,
       clock,
       ids: new SequenceIdGenerator(["123456"]),
+      notifier,
     });
 
     await roomService.createRoom("host1", liveQuiz.quizId);
@@ -960,7 +961,7 @@ describe("GameService.nextQuestion (HU-7.4 & HU-8.3)", () => {
         await base.save(room);
       },
       findOpenByHost: (hostId) => base.findOpenByHost(hostId),
-      findPlayerByToken: (token) => base.findPlayerByToken(token),
+      lookupToken: (token) => base.lookupToken(token),
     };
     const { clock, scheduler, notifier, gameService } = setup(store);
     await gameService.startGame("host1", "123456");

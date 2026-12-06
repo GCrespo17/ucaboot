@@ -3,7 +3,7 @@ import { AppError } from "../../services/errors.js";
 import { toPlayerRoomSnapshot } from "../../views/playerViews.js";
 import { handle } from "./ack.js";
 import { playerRoomName, playersRoomName } from "./roomNames.js";
-import { playerAnswerPayload, playerJoinPayload } from "./schemas.js";
+import { playerAnswerPayload, playerJoinPayload, playerLeavePayload } from "./schemas.js";
 import type { GameSocket } from "./socket.js";
 
 export function registerPlayerHandlers(socket: GameSocket, container: Container): void {
@@ -32,6 +32,19 @@ export function registerPlayerHandlers(socket: GameSocket, container: Container)
         nickname: player.nickname,
         room: toPlayerRoomSnapshot(room, player, container.clock.now()),
       };
+    }),
+  );
+
+  socket.on(
+    "player:leave",
+    handle(container.logger, playerLeavePayload, async () => {
+      const joined = socket.data.player;
+      if (!joined) return { left: true as const };
+
+      await container.playerService.leaveRoom(joined.pin, joined.playerId);
+      await leavePreviousRooms(socket);
+      socket.data.player = null;
+      return { left: true as const };
     }),
   );
 

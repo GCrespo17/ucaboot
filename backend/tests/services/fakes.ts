@@ -1,4 +1,4 @@
-import type { Room } from "../../src/domain/game/model/room.js";
+import type { Room, RoomCloseReason } from "../../src/domain/game/model/room.js";
 import type { EndReason } from "../../src/domain/history/gameRecord.js";
 import type { Clock } from "../../src/domain/ports/Clock.js";
 import type { GameNotifier } from "../../src/domain/ports/GameNotifier.js";
@@ -80,8 +80,10 @@ export class SequenceIdGenerator implements IdGenerator {
 export interface Notification {
   method: keyof GameNotifier;
   pin: string;
-  phase: Room["phase"];
+  phase?: Room["phase"];
   now?: number;
+  playerId?: string;
+  reason?: RoomCloseReason;
 }
 
 export class RecordingNotifier implements GameNotifier {
@@ -105,6 +107,14 @@ export class RecordingNotifier implements GameNotifier {
 
   gameFinished(room: Room): void {
     this.notifications.push({ method: "gameFinished", pin: room.pin, phase: room.phase });
+  }
+
+  playerKicked(pin: string, playerId: string): void {
+    this.notifications.push({ method: "playerKicked", pin, playerId });
+  }
+
+  roomClosed(pin: string, reason: RoomCloseReason): void {
+    this.notifications.push({ method: "roomClosed", pin, reason });
   }
 }
 

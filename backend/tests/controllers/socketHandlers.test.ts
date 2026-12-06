@@ -11,7 +11,15 @@ import { InMemoryRoomStateStore } from "../../src/infra/state/inMemoryRoomStateS
 import { GameService } from "../../src/services/gameService.js";
 import { PlayerService } from "../../src/services/playerService.js";
 import { RoomService } from "../../src/services/roomService.js";
-import type { Ack, HostRoomSnapshot, PlayerAnswerAck, PlayerJoinResult, SocketData } from "../../src/views/events.js";
+import type {
+  Ack,
+  HostCloseAck,
+  HostRoomSnapshot,
+  PlayerAnswerAck,
+  PlayerJoinResult,
+  PlayerLeaveAck,
+  SocketData,
+} from "../../src/views/events.js";
 import { T0, makeLobby, makeStartedRoom } from "../domain/fixtures.js";
 import { FakeClock, ManualScheduler, RecordingHistory, RecordingNotifier, SequenceIdGenerator, SilentLogger } from "../services/fakes.js";
 
@@ -20,6 +28,7 @@ type Handler = (payload: unknown, ack?: (response: Ack<unknown>) => void) => Pro
 function createFakeSocket(data: Partial<SocketData> = {}) {
   const handlers = new Map<string, Handler>();
   const joinedRooms: string[] = [];
+  const leftRooms: string[] = [];
   const socketData: SocketData = {
     hostId: data.hostId ?? null,
     player: data.player ?? null,
@@ -33,8 +42,8 @@ function createFakeSocket(data: Partial<SocketData> = {}) {
     async join(room: string | string[]) {
       joinedRooms.push(...(Array.isArray(room) ? room : [room]));
     },
-    async leave() {
-      // no-op
+    async leave(room: string) {
+      leftRooms.push(room);
     },
   } as unknown as GameSocket;
 
@@ -49,7 +58,7 @@ function createFakeSocket(data: Partial<SocketData> = {}) {
     return response;
   }
 
-  return { socket, joinedRooms, invoke };
+  return { socket, joinedRooms, leftRooms, invoke };
 }
 
 function buildTestContainer() {
@@ -61,7 +70,7 @@ function buildTestContainer() {
   const rooms = new InMemoryRoomStateStore();
   const notifier = new RecordingNotifier();
   const quizzes = new InMemoryQuizRepository([]);
-  const roomService = new RoomService({ quizzes, rooms, lock, clock, ids });
+  const roomService = new RoomService({ quizzes, rooms, lock, clock, ids, notifier });
   const playerService = new PlayerService({ rooms, lock, clock, ids, notifier });
   const gameService = new GameService({ rooms, lock, clock, scheduler, notifier, history: new RecordingHistory(), logger });
   const joinAttempts = new JoinAttempts(new FixedWindowLimiter({ limit: 30, windowMs: 60_000, clock }));
@@ -286,5 +295,73 @@ describe("socket handlers (HU-6.1 FA4 & HU-6.2)", () => {
       finalRank: 1,
       totalPlayers: 1,
     });
+  });
+
+  it("permite al anfitrión expulsar a un participante del lobby con host:kick (HU-4.5)", async () => {
+    const { container, rooms, notifier } = buildTestContainer();
+    await rooms.insertIfAbsent(makeLobby(2));
+
+    const hostSocket = createFakeSocket({ hostId: "host1" });
+    registerHostHandlers(hostSocket.socket, container);
+    const ack = await hostSocket.invoke<HostRoomSnapshot>("host:kick", { pin: "123456", playerId: "p1" });
+
+    expect(ack.ok).toBe(true);
+    if (!ack.ok) throw new Error("expected ok");
+    expect(ack.data.players).toEqual([{ playerId: "p2", nickname: "Player2" }]);
+    expect(notifier.notifications).toEqual([
+      { method: "playerKicked", pin: "123456", playerId: "p1" },
+      { method: "lobbyChanged", pin: "123456", phase: "lobby" },
+    ]);
+
+    const unauthSocket = createFakeSocket({ hostId: null });
+    registerHostHandlers(unauthSocket.socket, container);
+    expect(await unauthSocket.invoke<HostRoomSnapshot>("host:kick", { pin: "123456", playerId: "p2" })).toMatchObject({
+      ok: false,
+      error: { code: "UNAUTHORIZED" },
+    });
+  });
+
+  it("permite al anfitrión cerrar el lobby con host:close (HU-4.7)", async () => {
+    const { container, rooms, notifier } = buildTestContainer();
+    await rooms.insertIfAbsent(makeLobby(2));
+
+    const hostSocket = createFakeSocket({ hostId: "host1" });
+    registerHostHandlers(hostSocket.socket, container);
+    const ack = await hostSocket.invoke<HostCloseAck>("host:close", { pin: "123456" });
+
+    expect(ack).toEqual({ ok: true, data: { closed: true } });
+    expect((await rooms.get("123456"))?.phase).toBe("closed");
+    expect(notifier.notifications).toEqual([{ method: "roomClosed", pin: "123456", reason: "hostClosed" }]);
+
+    const unauthSocket = createFakeSocket({ hostId: null });
+    registerHostHandlers(unauthSocket.socket, container);
+    expect(await unauthSocket.invoke<HostCloseAck>("host:close", { pin: "123456" })).toMatchObject({
+      ok: false,
+      error: { code: "UNAUTHORIZED" },
+    });
+  });
+
+  it("permite al participante abandonar el lobby con player:leave y es idempotente sin unión (HU-5.3)", async () => {
+    const { container, rooms, notifier } = buildTestContainer();
+    await rooms.insertIfAbsent(makeLobby(0));
+
+    const playerSocket = createFakeSocket();
+    registerPlayerHandlers(playerSocket.socket, container);
+    const joinAck = await playerSocket.invoke<PlayerJoinResult>("player:join", {
+      pin: "123456",
+      nickname: "Ana",
+    });
+    if (!joinAck.ok) throw new Error("expected join ok");
+
+    const leaveAck = await playerSocket.invoke<PlayerLeaveAck>("player:leave", {});
+    expect(leaveAck).toEqual({ ok: true, data: { left: true } });
+    expect(playerSocket.socket.data.player).toBeNull();
+    expect(playerSocket.leftRooms).toEqual(["pin:123456:players", `player:${joinAck.data.playerId}`]);
+    expect((await rooms.get("123456"))?.players).toEqual([]);
+    expect(notifier.notifications).toHaveLength(2);
+
+    // Calling player:leave again without an active membership is idempotent (HU-5.3 FA2)
+    const secondAck = await playerSocket.invoke<PlayerLeaveAck>("player:leave", {});
+    expect(secondAck).toEqual({ ok: true, data: { left: true } });
   });
 });

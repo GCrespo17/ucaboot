@@ -2,8 +2,9 @@ import type { PlayableQuiz } from "../../quiz/playableQuiz.js";
 import type { Player } from "./player.js";
 import type { Round } from "./round.js";
 
-// "closed" is reserved for the second cut
 export type RoomPhase = "lobby" | "question" | "reveal" | "final" | "closed";
+
+export type RoomCloseReason = "hostClosed" | "hostAbsent";
 
 export interface Room {
   pin: string;

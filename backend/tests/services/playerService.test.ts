@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Room } from "../../src/domain/game/model/room.js";
+import type { RoomStateStore } from "../../src/domain/ports/RoomStateStore.js";
 import { InMemoryRoomLock } from "../../src/infra/state/inMemoryRoomLock.js";
 import { InMemoryRoomStateStore } from "../../src/infra/state/inMemoryRoomStateStore.js";
 import { AppError } from "../../src/services/errors.js";
@@ -8,8 +9,8 @@ import { toPlayerRoomSnapshot } from "../../src/views/playerViews.js";
 import { T0, makeRoom, makeStartedRoom, playerOf, withPlayer } from "../domain/fixtures.js";
 import { FakeClock, RecordingNotifier, SequenceIdGenerator } from "./fakes.js";
 
-async function setup(room: Room = makeRoom()) {
-  const rooms = new InMemoryRoomStateStore();
+async function setup(room: Room = makeRoom(), store?: RoomStateStore) {
+  const rooms = store ?? new InMemoryRoomStateStore();
   await rooms.insertIfAbsent(room);
   const notifier = new RecordingNotifier();
   const service = new PlayerService({
@@ -156,6 +157,160 @@ describe("PlayerService.join con token", () => {
     const { service } = await setup();
     const outcome = await service.join({ pin: "123456", nickname: "Ana", token: "nope" });
     expect(outcome.resumed).toBe(false);
+  });
+
+  it("debe rechazar con PLAYER_KICKED al reconectar a la misma sala con un token expulsado (HU-5.4 FA2/FA3)", async () => {
+    const { service, rooms } = await setup();
+    const joined = await service.join({ pin: "123456", nickname: "Ana" });
+    await service.kickPlayer("host1", "123456", joined.player.id);
+
+    expect(
+      (await errorOf(service.join({ pin: "123456", nickname: "Ana", token: joined.player.token }))).code,
+    ).toBe("PLAYER_KICKED");
+
+    // Joining without the revoked token is allowed while the lobby is still open
+    const fresh = await service.join({ pin: "123456", nickname: "Ana" });
+    expect(fresh.resumed).toBe(false);
+
+    // Joining another room with a kicked token from a different room is allowed
+    await rooms.insertIfAbsent({ ...makeRoom(), pin: "654321" });
+    const other = await service.join({ pin: "654321", nickname: "Ana", token: joined.player.token });
+    expect(other.resumed).toBe(false);
+    expect(other.room.pin).toBe("654321");
+  });
+
+  it("debe rechazar con PIN_NOT_FOUND si el token pertenece a esa misma sala cerrada", async () => {
+    const { service, rooms } = await setup(withPlayer(makeRoom(), "p1", "Ana"));
+    await rooms.save(
+      { ...withPlayer(makeRoom(), "p1", "Ana"), phase: "closed" },
+      { kind: "closeRoom", tokens: ["token-p1"], reason: "hostClosed" },
+    );
+
+    expect(
+      (await errorOf(service.join({ pin: "123456", nickname: "Ana", token: "token-p1" }))).code,
+    ).toBe("PIN_NOT_FOUND");
+  });
+
+  it("debe ignorar un token expulsado si el PIN se reutilizó en una sala más nueva", async () => {
+    const { service, rooms } = await setup(withPlayer(makeRoom(), "p1", "Ana"));
+    await service.kickPlayer("host1", "123456", "p1");
+
+    // Simulate a newer room reusing the same PIN after expiration
+    await rooms.save({ ...makeRoom(), createdAt: T0 + 60_000 });
+
+    const outcome = await service.join({ pin: "123456", nickname: "Ana", token: "token-p1" });
+    expect(outcome.resumed).toBe(false);
+    expect(outcome.room.createdAt).toBe(T0 + 60_000);
+  });
+});
+
+describe("PlayerService.kickPlayer (HU-4.5)", () => {
+  it("expulsa al participante, marca su token, notifica y libera el apodo", async () => {
+    const { service, rooms, notifier } = await setup(withPlayer(makeRoom(), "p1", "Ana"));
+
+    const updated = await service.kickPlayer("host1", "123456", "p1");
+
+    expect(updated.players).toEqual([]);
+    expect((await rooms.get("123456"))?.players).toEqual([]);
+    expect(await rooms.lookupToken("token-p1")).toEqual({
+      status: "kicked",
+      pin: "123456",
+      roomCreatedAt: T0,
+    });
+    expect(notifier.notifications).toEqual([
+      { method: "playerKicked", pin: "123456", playerId: "p1" },
+      { method: "lobbyChanged", pin: "123456", phase: "lobby" },
+    ]);
+  });
+
+  it("rechaza si la sala no existe, está cerrada o pertenece a otro anfitrión", async () => {
+    const { service, rooms } = await setup(withPlayer(makeRoom(), "p1", "Ana"));
+    expect((await errorOf(service.kickPlayer("host1", "999999", "p1"))).code).toBe("PIN_NOT_FOUND");
+    expect((await errorOf(service.kickPlayer("host2", "123456", "p1"))).code).toBe("NOT_ROOM_HOST");
+
+    await rooms.save({ ...makeRoom(), phase: "closed" });
+    expect((await errorOf(service.kickPlayer("host1", "123456", "p1"))).code).toBe("PIN_NOT_FOUND");
+  });
+
+  it("rechaza expulsar tras comenzar la partida (FA3)", async () => {
+    const { service } = await setup(makeStartedRoom(2));
+    expect((await errorOf(service.kickPlayer("host1", "123456", "p1"))).code).toBe("GAME_ALREADY_STARTED");
+  });
+
+  it("es idempotente si el jugador ya no está en el lobby y no notifica (FA2, FA4)", async () => {
+    const { service, notifier } = await setup(withPlayer(makeRoom(), "p1", "Ana"));
+    const room = await service.kickPlayer("host1", "123456", "missing");
+
+    expect(room.players).toHaveLength(1);
+    expect(notifier.notifications).toEqual([]);
+  });
+
+  it("no notifica si falla al guardar la sala (FA5)", async () => {
+    const base = new InMemoryRoomStateStore();
+    const failingStore: RoomStateStore = {
+      get: (pin) => base.get(pin),
+      insertIfAbsent: (room) => base.insertIfAbsent(room),
+      save: async () => {
+        throw new Error("storage down");
+      },
+      findOpenByHost: (hostId) => base.findOpenByHost(hostId),
+      lookupToken: (token) => base.lookupToken(token),
+    };
+    const { service, notifier } = await setup(withPlayer(makeRoom(), "p1", "Ana"), failingStore);
+
+    await expect(service.kickPlayer("host1", "123456", "p1")).rejects.toThrow("storage down");
+    expect(notifier.notifications).toEqual([]);
+    expect(await base.lookupToken("token-p1")).toEqual({
+      status: "active",
+      pin: "123456",
+      playerId: "p1",
+      roomCreatedAt: T0,
+    });
+  });
+});
+
+describe("PlayerService.leaveRoom (HU-5.3)", () => {
+  it("desvincula al jugador, elimina su token y notifica al anfitrión", async () => {
+    const { service, rooms, notifier } = await setup(withPlayer(makeRoom(), "p1", "Ana"));
+
+    await service.leaveRoom("123456", "p1");
+
+    expect((await rooms.get("123456"))?.players).toEqual([]);
+    expect(await rooms.lookupToken("token-p1")).toBeNull();
+    expect(notifier.notifications).toEqual([{ method: "lobbyChanged", pin: "123456", phase: "lobby" }]);
+  });
+
+  it("es idempotente si la sala no existe, cerró o el jugador ya salió (FA2)", async () => {
+    const { service, rooms, notifier } = await setup(withPlayer(makeRoom(), "p1", "Ana"));
+
+    await service.leaveRoom("999999", "p1");
+    await service.leaveRoom("123456", "missing");
+    await rooms.save({ ...makeRoom(), phase: "closed" });
+    await service.leaveRoom("123456", "p1");
+
+    expect(notifier.notifications).toEqual([]);
+  });
+
+  it("rechaza salir cuando la partida ya comenzó (FA1)", async () => {
+    const { service } = await setup(makeStartedRoom(2));
+    expect((await errorOf(service.leaveRoom("123456", "p1"))).code).toBe("GAME_ALREADY_STARTED");
+  });
+
+  it("no notifica si falla al guardar la sala (FA3)", async () => {
+    const base = new InMemoryRoomStateStore();
+    const failingStore: RoomStateStore = {
+      get: (pin) => base.get(pin),
+      insertIfAbsent: (room) => base.insertIfAbsent(room),
+      save: async () => {
+        throw new Error("storage down");
+      },
+      findOpenByHost: (hostId) => base.findOpenByHost(hostId),
+      lookupToken: (token) => base.lookupToken(token),
+    };
+    const { service, notifier } = await setup(withPlayer(makeRoom(), "p1", "Ana"), failingStore);
+
+    await expect(service.leaveRoom("123456", "p1")).rejects.toThrow("storage down");
+    expect(notifier.notifications).toEqual([]);
   });
 });
 
