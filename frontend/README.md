@@ -68,7 +68,7 @@ Cambiar la contraseña (`model/auth/password.ts` y `changePassword()` en `authSe
 
 - El mensaje posterior al envío es el mismo exista o no la cuenta, así que la pantalla nunca confirma qué correos están registrados. Solo se avisa un fallo cuando el envío se limita por ritmo o la red falla.
 - Un correo vacío o con formato inválido se señala antes de llamar a Supabase.
-- El enlace deja una sesión de un solo uso: mientras exista, la pantalla deja elegir la contraseña; si no, avisa que el enlace se usó o venció y ofrece pedir otro.
+- Solo el evento `PASSWORD_RECOVERY` de Supabase habilita el cambio: una sesión normal no alcanza, porque permitiría cambiar la contraseña sin la actual y se saltaría HU-1.6. Si el enlace venció o ya se usó, no hay evento y la pantalla avisa y ofrece pedir otro.
 - Al guardar, la contraseña anterior deja de valer y se cierran todas las sesiones de la cuenta, incluida la de la recuperación (`signOut({ scope: "global" })`). Se vuelve al inicio de sesión con un aviso.
 - La contraseña nueva sigue la misma política que el registro.
 

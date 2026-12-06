@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { AUTH_ERROR_MESSAGES } from "../../model/auth/authErrors";
-import { completePasswordReset, hasRecoverySession } from "../../model/auth/authService";
+import { completePasswordReset, hasRecoveryLink } from "../../model/auth/authService";
 import { recoveryPasswordSchema } from "../../model/auth/password";
 import { isAuthConfigured } from "../../model/auth/supabase";
 import { fieldErrors, type FieldErrors } from "../../model/forms";
@@ -27,8 +27,8 @@ export function useResetPasswordViewModel() {
     if (!isAuthConfigured) return;
     let active = true;
     // getSession espera a que Supabase procese el enlace de la URL, así no hay carrera
-    void hasRecoverySession().then((hasSession) => {
-      if (active) setStatus(hasSession ? "listo" : "enlaceInvalido");
+    void hasRecoveryLink().then((hasLink) => {
+      if (active) setStatus(hasLink ? "listo" : "enlaceInvalido");
     });
     return () => {
       active = false;
