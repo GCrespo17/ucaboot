@@ -154,7 +154,20 @@ docker run --rm -p 3000:3000 --env-file backend.env ucaboot-backend
 
 ### CI
 
-El job `Docker images (build only)` de `.github/workflows/ci.yml` construye en cada PR la imagen `runtime` del backend y la de nginx, sin publicarlas. Si un Dockerfile se rompe, el check falla en el PR (y bloquea el merge cuando está marcado como obligatorio en la protección de la rama).
+El workflow `.github/workflows/ci.yml` corre en cada PR y en cada push a `main` y `develop`:
+
+| Job | Qué hace |
+| --- | --- |
+| `Backend (typecheck, test, build)` | `npm ci`, `tsc --noEmit`, `vitest` y build |
+| `Frontend (lint, test, build)` | `npm ci`, `eslint`, `vitest run` y `tsc -b` + `vite build` |
+| `Dependency audit (report only)` | `npm audit --omit=dev --audit-level=high` en ambos paquetes |
+| `Docker images (build and publish)` | Construye la imagen `runtime` del backend y la de nginx |
+
+El job de Docker publica el backend en **GHCR** sólo cuando el push es a `main`: `ghcr.io/<owner>/ucaboot-backend:sha-<commit>` y `:latest`. En PRs y en `develop` sólo construye, para no poblar el registro con imágenes sin revisar. Publicar la imagen deja la puerta abierta a que Render corra exactamente los bytes que pasaron el CI, en lugar de reconstruir desde el repositorio.
+
+Las acciones de terceros están fijadas por SHA de commit, y el token del workflow es de sólo lectura salvo en el job de Docker, que necesita `packages: write` para publicar la imagen.
+
+La auditoría de dependencias todavía **no bloquea**: las dependencias de producción tienen avisos de severidad alta (ver [`seguridad.md`](seguridad.md#4-dependencias)). Se convierte en puerta obligatoria cuando estén actualizadas.
 
 ### Nube
 
@@ -168,4 +181,4 @@ El job `Docker images (build only)` de `.github/workflows/ci.yml` construye en c
 
 - Ejecutar el backend con un **usuario sin privilegios** (`USER node`) en la etapa `runtime`; hoy corre como `root` dentro del contenedor.
 - Agregar un **`HEALTHCHECK`** sobre `/api/health`, cuando ese endpoint verifique la base de datos.
-- Publicar la imagen del backend en un registro (p. ej. GHCR) desde el CI y desplegar esa misma imagen, para que lo probado sea exactamente lo que corre en producción.
+- Publicar la imagen del backend en un registro (p. ej. GHCR) desde el CI, hecho; falta **desplegar esa misma imagen** en Render en lugar de reconstruirla.

@@ -13,7 +13,7 @@ import { PlayerService } from "../../src/services/playerService.js";
 import { RoomService } from "../../src/services/roomService.js";
 import type { Ack, HostRoomSnapshot, PlayerAnswerAck, PlayerJoinResult, SocketData } from "../../src/views/events.js";
 import { T0, makeLobby, makeStartedRoom } from "../domain/fixtures.js";
-import { FakeClock, ManualScheduler, RecordingNotifier, SequenceIdGenerator, SilentLogger } from "../services/fakes.js";
+import { FakeClock, ManualScheduler, RecordingHistory, RecordingNotifier, SequenceIdGenerator, SilentLogger } from "../services/fakes.js";
 
 type Handler = (payload: unknown, ack?: (response: Ack<unknown>) => void) => Promise<void> | void;
 
@@ -63,7 +63,7 @@ function buildTestContainer() {
   const quizzes = new InMemoryQuizRepository([]);
   const roomService = new RoomService({ quizzes, rooms, lock, clock, ids });
   const playerService = new PlayerService({ rooms, lock, clock, ids, notifier });
-  const gameService = new GameService({ rooms, lock, clock, scheduler, notifier });
+  const gameService = new GameService({ rooms, lock, clock, scheduler, notifier, history: new RecordingHistory(), logger });
   const joinAttempts = new JoinAttempts(new FixedWindowLimiter({ limit: 30, windowMs: 60_000, clock }));
 
   const container = {

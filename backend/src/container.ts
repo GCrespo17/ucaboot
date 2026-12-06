@@ -44,8 +44,8 @@ export function buildContainer(io: GameServer) {
   const storage = buildFileStorage();
   const quizService = new QuizService({ catalog: quizStore, clock, rooms, lock, storage, logger });
   const playerService = new PlayerService({ rooms, lock, clock, ids, notifier });
-  const gameService = new GameService({ rooms, lock, clock, scheduler, notifier });
   const gameHistoryService = new GameHistoryService({ history: new DrizzleGameHistory() });
+  const gameService = new GameService({ rooms, lock, clock, scheduler, notifier, history: gameHistoryService, logger });
 
   // Abuse limits (per backend instance)
   const limits = {
