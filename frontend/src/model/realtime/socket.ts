@@ -2,6 +2,7 @@ import { io } from "socket.io-client";
 import { API_URL } from "../api/config";
 import { getAccessToken } from "../auth/supabase";
 import { useParticipantStore } from "../participant/useParticipantStore";
+import type { QuestionData, RoundResult, FinalResult } from "../participant/participantReducer";
 
 export type RoomPhase = "lobby" | "question" | "reveal" | "final" | "closed";
 
@@ -26,33 +27,49 @@ const ERROR_TRANSLATIONS: Record<string, string> = {
   ROOM_CLOSED: 'La sala ya ha sido cerrada.',
 };
 
-function parseBackendError(error: any): string { 
-  if (!error) return 'El PIN ingresado no existe o la sala ya cerró.'; 
-  
-  const code = typeof error === 'object' ? error.code : error; 
-  const message = typeof error === 'object' ? error.message : undefined; 
-  
-  if (code && ERROR_TRANSLATIONS[code]) { 
-    return ERROR_TRANSLATIONS[code]; 
-  } 
-  if (message && message !== code) { 
-    return message; 
-  } 
-  
-  return 'El PIN ingresado no existe o la sala ya cerró.'; 
+interface BackendError {
+  code?: string;
+  message?: string;
+}
+
+function parseBackendError(error: unknown): string {
+  const defaultMsg = 'El PIN ingresado no existe o la sala ya cerró.';
+  if (!error) return defaultMsg;
+
+  let code: string | undefined;
+  let message: string | undefined;
+
+  if (typeof error === 'object') {
+    const errObj = error as BackendError;
+    code = typeof errObj.code === 'string' ? errObj.code : undefined;
+    message = typeof errObj.message === 'string' ? errObj.message : undefined;
+  } else if (typeof error === 'string') {
+    code = error;
+  }
+
+  if (code && code in ERROR_TRANSLATIONS) {
+    return ERROR_TRANSLATIONS[code as keyof typeof ERROR_TRANSLATIONS];
+  }
+
+  if (message && message !== code) {
+    return message;
+  }
+
+  return defaultMsg;
 }
 
 
-function syncParticipantStateFromRoom(roomSnapshot: any) { 
+
+function syncParticipantStateFromRoom(roomSnapshot: Record<string, unknown> | null | undefined) { 
   if (!roomSnapshot) return; 
   
-  const phase: RoomPhase = roomSnapshot.phase;
+  const phase = (roomSnapshot.phase as string) || '';
   
   console.log(`[Socket Sync] Sincronizando estado. Fase del servidor: "${phase}"`); 
   
   // 1. Si el juego ya terminó mientras estabas offline -> Mostrar Pantalla Final 
   if (phase === 'final' || phase === 'closed') { 
-    const resData = roomSnapshot.finalResult || roomSnapshot.result || roomSnapshot.playerResult || roomSnapshot;
+    const resData = ( roomSnapshot.finalResult || roomSnapshot.result || roomSnapshot.playerResult || roomSnapshot ) as Record<string, unknown>;
 
     const state = useParticipantStore.getState(); 
     const fallbackScore = state.lastRoundResult?.totalScore || 0; 
@@ -61,9 +78,9 @@ function syncParticipantStateFromRoom(roomSnapshot: any) {
     useParticipantStore.getState().dispatch({ 
       type: 'GAME_OVER', 
       payload: { 
-        totalScore: resData.totalScore ?? resData.score ?? resData.playerScore ?? fallbackScore, 
-        finalRank: resData.finalRank ?? resData.rank ?? resData.playerRank ?? fallbackRank, 
-        totalPlayers: resData.totalPlayers ?? 1,
+        totalScore: (resData.totalScore ?? resData.score ?? resData.playerScore ?? fallbackScore) as number,
+        finalRank: (resData.finalRank ?? resData.rank ?? resData.playerRank ?? fallbackRank) as number, 
+        totalPlayers: (resData.totalPlayers ?? 1) as number,
       }, 
     }); 
     return; 
@@ -71,15 +88,15 @@ function syncParticipantStateFromRoom(roomSnapshot: any) {
   
   // 2. Si la ronda se cerró y está en revelación de resultados -> Mostrar Resultado de Ronda 
   if (phase === 'reveal') { 
-    const roundData = roomSnapshot.playerResult || roomSnapshot.result || roomSnapshot;
+    const roundData = (roomSnapshot.playerResult || roomSnapshot.result || roomSnapshot) as Record<string, unknown>;
     if (roundData && typeof roundData.isCorrect === 'boolean') { 
       useParticipantStore.getState().dispatch({ 
         type: 'ROUND_RESULT', 
         payload: { 
           isCorrect: roundData.isCorrect, 
-          scoreGained: roundData.scoreGained ?? 0, 
-          totalScore: roundData.totalScore ?? 0, 
-          rank: roundData.rank ?? 1, 
+          scoreGained: (roundData.scoreGained ?? 0) as number, 
+          totalScore: (roundData.totalScore ?? 0) as number, 
+          rank: (roundData.rank ?? 1) as number, 
         }, 
       }); 
     } 
@@ -90,7 +107,7 @@ function syncParticipantStateFromRoom(roomSnapshot: any) {
   if (phase === 'question' && roomSnapshot.question) { 
     useParticipantStore.getState().dispatch({ 
       type: 'QUESTION_OPEN', 
-      payload: roomSnapshot.question, 
+      payload: roomSnapshot.question as unknown as QuestionData, 
     }); 
     return;
   } 
@@ -107,7 +124,7 @@ socket.on('connect', () => {
     socket.emit( 
       'player:join', 
       { pin, nickname, token: playerToken || undefined }, 
-      (response?: { ok?: boolean; token?: string; playerId?: string; room?: any; error?: any }) => { 
+      (response?: { ok?: boolean; token?: string; playerId?: string; room?: Record<string, unknown>; error?: unknown }) => { 
         if (response && response.ok !== false) { 
           console.log('[Socket] Reconexión exitosa en el backend.'); 
           const roomSnapshot = response.room; 
@@ -135,21 +152,21 @@ export const setupParticipantSocketListeners = () => {
   socket.on('question:opened', (data) => { 
     useParticipantStore.getState().dispatch({ 
       type: 'QUESTION_OPEN', 
-      payload: data, 
+      payload: data as unknown as QuestionData, 
     }); 
   }); 
   
   socket.on('round:result', (data) => { 
     useParticipantStore.getState().dispatch({ 
       type: 'ROUND_RESULT', 
-      payload: data, 
+      payload: data as unknown as RoundResult, 
     }); 
   }); 
   
   socket.on('game:over', (data) => { 
     useParticipantStore.getState().dispatch({ 
       type: 'GAME_OVER', 
-      payload: data, 
+      payload: data as unknown as FinalResult, 
     }); 
   }); 
 
@@ -175,7 +192,7 @@ export const emitJoinRoom = (pin: string, nickname: string, onError?: (errorMsg:
   socket.emit(
     'player:join', 
     { pin, nickname, token: currentToken || undefined },
-  (response?: { ok?: boolean; token?: string; playerId?: string; room?: any; error?: any }) => {
+  (response?: { ok?: boolean; token?: string; playerId?: string; room?: Record<string, unknown>; error?: unknown }) => {
     if (response && response.ok !== false) {
       const token = response.token; 
       const playerId = response.playerId; 

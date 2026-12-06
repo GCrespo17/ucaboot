@@ -108,7 +108,7 @@ export const ParticipantContainer: React.FC = () => {
       return (
         <QuestionScreen
           onSelectOption={(optionId) => emitSubmitAnswer(optionId)}
-          options={(currentQuestion as any)?.options}
+          options={(currentQuestion as unknown as { options?: Array<{ id: string; label?: string }> })?.options}
         />
       );
     }
@@ -118,7 +118,7 @@ export const ParticipantContainer: React.FC = () => {
       return (
         <SubmittedScreen 
           selectedOption={selectedOptionId || undefined}
-          options={(currentQuestion as any)?.options} 
+          options={(currentQuestion as unknown as { options?: Array<{ id: string; label?: string }> })?.options} 
         />
       );
     }
