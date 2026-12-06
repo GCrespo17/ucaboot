@@ -22,6 +22,7 @@ export const setupParticipantSocketListeners = () => {
   socket.removeAllListeners('question:open'); 
   socket.removeAllListeners('player:result'); 
   socket.removeAllListeners('game:end'); 
+  socket.removeAllListeners('player:kicked');
   
   socket.on('question:open', (data) => { 
     useParticipantStore.getState().dispatch({ 
@@ -43,6 +44,14 @@ export const setupParticipantSocketListeners = () => {
       payload: data, 
     }); 
   }); 
+
+  socket.on('player:kicked', (data?: { reason?: string }) => { 
+    useParticipantStore.getState().dispatch({ 
+      type: 'PLAYER_KICKED', 
+      payload: data 
+    }); 
+    socket.disconnect(); 
+  });
 }; 
 
 /* Funciones para emitir acciones hacia el backend */ 
@@ -69,5 +78,14 @@ export const emitSubmitAnswer = (optionId: string) => {
       type: 'SUBMIT_ANSWER', 
       payload: { optionId }, 
     }); 
+  } 
+};
+
+export const emitLeaveRoom = () => { 
+  useParticipantStore.getState().dispatch({ type: 'LEAVE_ROOM' }); 
+  
+  if (socket.connected) { 
+    socket.emit('player:leave'); 
+    socket.disconnect(); 
   } 
 };

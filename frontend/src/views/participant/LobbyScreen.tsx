@@ -1,5 +1,6 @@
 import React from 'react';
 import { useParticipantStore } from '../../model/participant/useParticipantStore';
+import { emitLeaveRoom } from '../../model/realtime/socket';
 import styles from './LobbyScreen.module.css'; 
 
 export const LobbyScreen: React.FC = () => { 
@@ -25,6 +26,13 @@ export const LobbyScreen: React.FC = () => {
                 <p className={styles.infoText}>
                     Esperando a que el anfitrión inicie la partida...
                 </p>
+
+                <button 
+                    className={styles['btn-leave-room']} 
+                    onClick={() => emitLeaveRoom()}
+                >
+                    Salir de la partida
+                </button>
 
             </div>
 
