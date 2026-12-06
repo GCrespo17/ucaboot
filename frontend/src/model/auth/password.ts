@@ -21,3 +21,19 @@ export const changePasswordSchema = z
   });
 
 export type ChangePasswordForm = z.output<typeof changePasswordSchema>;
+
+// HU-1.4 FA5: la contraseña nueva del enlace de recuperación. No pide la actual: el enlace
+// de un solo uso ya prueba que el correo es de la cuenta.
+export const recoveryPasswordSchema = z
+  .object({
+    password: newPassword,
+    confirm: z.string().min(1, "Repite la contraseña nueva."),
+  })
+  .superRefine(({ password, confirm }, ctx) => {
+    if (password === confirm) return;
+    for (const field of ["password", "confirm"]) {
+      ctx.addIssue({ code: "custom", path: [field], message: "Las contraseñas no coinciden." });
+    }
+  });
+
+export type RecoveryPasswordForm = z.output<typeof recoveryPasswordSchema>;

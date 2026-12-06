@@ -1,6 +1,7 @@
 import { toAuthErrorCode, type AuthErrorCode } from "./authErrors";
 import type { Credentials } from "./credentials";
 import type { Profile } from "./profile";
+import { consumeRecoveryLink, sawRecoveryLink } from "./recoveryLink";
 import { supabase } from "./supabase";
 
 type AuthFailure = { ok: false; error: AuthErrorCode };
@@ -91,4 +92,47 @@ export async function signOut(): Promise<AuthResult> {
   // scope "local": cierra la sesión de este dispositivo y no las de otros (HU-1.3)
   const { error } = await supabase.auth.signOut({ scope: "local" });
   return error ? { ok: false, error: toAuthErrorCode(error) } : { ok: true };
+}
+
+// Pantalla a la que vuelve el enlace del correo; la ruta está en app/router.tsx
+const RECOVERY_URL = "/recuperar/nueva";
+
+// HU-1.4. El mensaje posterior al envío es el mismo exista o no la cuenta (FA1), por eso un
+// fallo que no sea de ritmo o de red se informa como envío correcto: no se revela qué
+// correos están registrados.
+export async function requestPasswordReset(email: string): Promise<AuthResult> {
+  if (!supabase) return NOT_CONFIGURED;
+  const { error } = await supabase.auth.resetPasswordForEmail(email, {
+    redirectTo: `${window.location.origin}${RECOVERY_URL}`,
+  });
+  if (!error) return { ok: true };
+
+  const code = toAuthErrorCode(error);
+  return code === "limite" || code === "red" ? { ok: false, error: code } : { ok: true };
+}
+
+// HU-1.4. Solo un enlace de recuperación habilita el cambio. Una sesión normal, aunque
+// exista, no sirve: permitiría cambiar la contraseña sin la actual y se saltaría HU-1.6.
+// getSession espera a que el cliente termine de procesar la URL del correo.
+export async function hasRecoveryLink(): Promise<boolean> {
+  if (!supabase) return false;
+  await supabase.auth.getSession();
+  return sawRecoveryLink();
+}
+
+// HU-1.4. Sin enlace válido la pantalla avisa que venció o ya se usó (FA3 y FA4). Al guardar,
+// la contraseña anterior deja de valer y se cierran todas las sesiones de la cuenta (paso 7).
+export async function completePasswordReset(password: string): Promise<AuthResult> {
+  if (!supabase) return NOT_CONFIGURED;
+  if (!(await hasRecoveryLink())) return { ok: false, error: "enlaceInvalido" };
+
+  const { error } = await supabase.auth.updateUser({ password });
+  if (error) return { ok: false, error: toAuthErrorCode(error) };
+
+  // El enlace se consume aunque falle el cierre de sesiones: no puede reutilizarse
+  consumeRecoveryLink();
+  // scope "global": cierra también la sesión de la recuperación, así la pantalla siguiente es
+  // el inicio de sesión (paso 8). Si falla, la contraseña nueva ya quedó guardada.
+  await supabase.auth.signOut({ scope: "global" });
+  return { ok: true };
 }
