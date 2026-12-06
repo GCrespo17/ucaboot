@@ -46,6 +46,12 @@ function QuestionForm({ quizId, question, onSaved, onCancel }: Omit<QuestionForm
         hint={vm.textHint}
       />
 
+      {!question && (
+        <p className={styles.muted}>
+          Guarda primero la pregunta. Después podrás adjuntarle una imagen desde su tarjeta.
+        </p>
+      )}
+
       <fieldset className={styles.optionFields}>
         <legend className={styles.legend}>Opciones</legend>
         <p className={styles.muted}>Escribe de 2 a 4 y marca al menos una correcta.</p>

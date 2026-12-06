@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { apiErrorMessage, isApiError } from "../../model/api/http";
 import { mediaUrl } from "../../model/api/mediaUrl";
-import { checkCoverFile, COVER_ACCEPT } from "../../model/quizzes/coverFile";
+import { checkImageFile, IMAGE_ACCEPT } from "../../model/quizzes/imageFile";
 import { useClearQuizCover, useSetQuizCover } from "../../model/quizzes/quizQueries";
 import type { LibraryNotice } from "./useLibraryViewModel";
 
@@ -38,7 +38,7 @@ export function useCoverViewModel(quizId: string, coverUrl: string | null | unde
     const file = fileList?.[0];
     if (!file) return; // FA4: canceló el selector
 
-    const check = checkCoverFile(file);
+    const check = checkImageFile(file);
     if (!check.ok) {
       // FA1: no se llama al API y la portada anterior sigue
       setError(check.message);
@@ -85,7 +85,7 @@ export function useCoverViewModel(quizId: string, coverUrl: string | null | unde
   }
 
   return {
-    accept: COVER_ACCEPT,
+    accept: IMAGE_ACCEPT,
     src,
     hasCover,
     imageFailed,

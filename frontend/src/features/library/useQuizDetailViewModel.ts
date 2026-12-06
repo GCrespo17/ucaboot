@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { apiErrorMessage, isApiError } from "../../model/api/http";
+import { mediaUrl } from "../../model/api/mediaUrl";
 import { previewSlides } from "../../model/quizzes/preview";
 import { useDeleteQuestion, useDeleteQuiz, useQuiz } from "../../model/quizzes/quizQueries";
 import type { Question } from "../../model/types/quiz";
@@ -36,6 +37,7 @@ export function useQuizDetailViewModel(quizId: string) {
   const [questionToDelete, setQuestionToDelete] = useState<Question | null>(null);
   const [deleteQuestionError, setDeleteQuestionError] = useState<string | null>(null);
   const [questionNotice, setQuestionNotice] = useState<string | null>(null);
+  const [imageQuestionId, setImageQuestionId] = useState<string | null>(null);
   const order = useQuestionOrder(quizId, quiz.data?.questions ?? [], () => {
     // HU-3.4 FA5: el conjunto cambió en otra sesión; se recarga y se pide ordenar de nuevo
     setQuestionNotice("Las preguntas cambiaron mientras las ordenabas. La lista está actualizada; ordénala de nuevo.");
@@ -47,6 +49,7 @@ export function useQuizDetailViewModel(quizId: string) {
 
   const data = quiz.data;
   const findQuestion = (questionId: string) => data?.questions.find((q) => q.id === questionId) ?? null;
+  const imageQuestion = imageQuestionId ? findQuestion(imageQuestionId) : null;
   const details = data && {
     title: data.title,
     description: data.description,
@@ -55,6 +58,7 @@ export function useQuizDetailViewModel(quizId: string) {
       id: question.id,
       number: question.position + 1,
       text: question.text,
+      imageSrc: mediaUrl(question.imageUrl),
       meta: `${question.timeLimitSeconds} s · ${question.basePoints} puntos · ${question.options.length} opciones`,
       options: question.options.map((option) => ({
         id: option.id,
@@ -86,6 +90,12 @@ export function useQuizDetailViewModel(quizId: string) {
   // cuestionario ya no existen, la pantalla deja de mostrarlos.
   function cancelQuestionEditor() {
     setQuestionEditor(null);
+    void quiz.refetch();
+  }
+
+  function questionMissing() {
+    setImageQuestionId(null);
+    setQuestionNotice("Esa pregunta ya no existe. La lista está actualizada.");
     void quiz.refetch();
   }
 
@@ -149,6 +159,14 @@ export function useQuizDetailViewModel(quizId: string) {
     confirmDeleteQuestion,
     questionNotice,
     dismissQuestionNotice: () => setQuestionNotice(null),
+
+    imageQuestion,
+    openImageDialog: (questionId: string) => {
+      setQuestionNotice(null);
+      setImageQuestionId(questionId);
+    },
+    closeImageDialog: () => setImageQuestionId(null),
+    questionMissing,
 
     startGame,
     startGameLabel: startGame.startingQuizId != null ? "Abriendo sala…" : "Iniciar partida",
