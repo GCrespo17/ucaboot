@@ -24,7 +24,14 @@ export interface HostQuestionView {
   rosterSize: number;
 }
 
-// question:revealed (HU-7.1)
+export interface PartialStanding {
+  rank: number;
+  playerId: string;
+  nickname: string;
+  totalScore: number;
+}
+
+// question:revealed (HU-7.1, HU-7.3)
 export interface RevealView {
   questionIndex: number;
   totalQuestions: number;
@@ -34,6 +41,7 @@ export interface RevealView {
   noAnswerCount: number;
   rosterSize: number;
   isLastQuestion: boolean;
+  leaderboard?: PartialStanding[];
 }
 
 export interface Standing {
@@ -45,10 +53,13 @@ export interface Standing {
   avgResponseSeconds: number | null; // null si no tuvo respuestas aceptadas
 }
 
+export type EndReason = "completed" | "hostAbsent";
+
 // game:finished (HU-8.1 y HU-8.2)
 export interface FinalView {
   standings: Standing[];
   totalPlayers: number;
+  endReason?: EndReason;
 }
 
 export interface HostRoomSnapshot {

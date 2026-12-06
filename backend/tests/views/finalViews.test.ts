@@ -45,6 +45,7 @@ describe("final views (HU-7.4 FA1 & HU-8.3)", () => {
         { rank: 3, playerId: "p3", nickname: "Player3", totalScore: 0, correctCount: 0, avgResponseSeconds: null },
       ],
       totalPlayers: 3,
+      endReason: "completed",
     });
 
     expect(toPlayerFinalResult(finished, "p1")).toEqual({
@@ -52,18 +53,21 @@ describe("final views (HU-7.4 FA1 & HU-8.3)", () => {
       totalScore: 800,
       finalRank: 1,
       totalPlayers: 3,
+      endReason: "completed",
     });
     expect(toPlayerFinalResult(finished, "p2")).toEqual({
       nickname: "Player2",
       totalScore: 800,
       finalRank: 1,
       totalPlayers: 3,
+      endReason: "completed",
     });
     expect(toPlayerFinalResult(finished, "p3")).toEqual({
       nickname: "Player3",
       totalScore: 0,
       finalRank: 3,
       totalPlayers: 3,
+      endReason: "completed",
     });
   });
 

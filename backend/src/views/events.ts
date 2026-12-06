@@ -1,7 +1,7 @@
-import type { RoomCloseReason } from "../domain/game/model/room.js";
+import type { EndReason, RoomCloseReason } from "../domain/game/model/room.js";
 import type { ErrorCode } from "../services/errors.js";
 
-export type { ErrorCode, RoomCloseReason };
+export type { EndReason, ErrorCode, RoomCloseReason };
 
 // Contract types shared with the frontend. Changes must be additive (see AGENTS.md §8).
 
@@ -105,6 +105,7 @@ export interface Standing {
 export interface FinalView {
   standings: Standing[];
   totalPlayers: number;
+  endReason?: EndReason;
 }
 
 export interface PlayerFinalResult {
@@ -112,6 +113,7 @@ export interface PlayerFinalResult {
   totalScore: number;
   finalRank: number;
   totalPlayers: number;
+  endReason?: EndReason;
 }
 
 export interface HostRoomSnapshot {
@@ -184,6 +186,10 @@ export interface PlayerLeaveAck {
   left: true;
 }
 
+export interface PlayerResumePayload {
+  token: string;
+}
+
 export interface ClientToServerEvents {
   "host:watch": (payload: unknown, ack: (response: Ack<HostRoomSnapshot>) => void) => void;
   "host:kick": (payload: unknown, ack: (response: Ack<HostRoomSnapshot>) => void) => void;
@@ -191,6 +197,7 @@ export interface ClientToServerEvents {
   "host:start": (payload: unknown, ack: (response: Ack<HostRoomSnapshot>) => void) => void;
   "host:next": (payload: unknown, ack: (response: Ack<HostRoomSnapshot>) => void) => void;
   "player:join": (payload: unknown, ack: (response: Ack<PlayerJoinResult>) => void) => void;
+  "player:resume": (payload: unknown, ack: (response: Ack<PlayerJoinResult>) => void) => void;
   "player:leave": (payload: unknown, ack: (response: Ack<PlayerLeaveAck>) => void) => void;
   "player:answer": (payload: unknown, ack: (response: Ack<PlayerAnswerAck>) => void) => void;
 }
