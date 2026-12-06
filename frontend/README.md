@@ -27,6 +27,8 @@ Una View importa su ViewModel y componentes de `ui/`. Un ViewModel importa de `m
 | `/anfitrion/cuestionarios/:quizId` | Editor de un cuestionario | Anfitrión |
 | `/anfitrion/cuestionarios/:quizId/vista-previa` | Vista previa del cuestionario | Anfitrión |
 | `/anfitrion/sala/:pin` | Lobby y partida proyectada | Anfitrión |
+| `/anfitrion/historial` | Partidas terminadas | Anfitrión |
+| `/anfitrion/historial/:gameId` | Detalle de una partida terminada | Anfitrión |
 | `/anfitrion/cuenta` | Mi cuenta: nombre visible y correo | Anfitrión |
 
 ## Autenticación del anfitrión
@@ -86,13 +88,14 @@ Sin esos ajustes el código funciona igual, pero el correo no sale o el enlace v
 
 ## Acceso al API
 
-Toda llamada al backend pasa por `apiFetch()` (`model/api/http.ts`): agrega `VITE_API_URL` y el token del anfitrión, y convierte el cuerpo de error del contrato (`{ error, message, fields }`) en un `ApiError` con `status`, `code` y `fields`. Un fallo de red llega como `status: 0`. La portada (HU-2.6) usa `apiUpload()`: envía el archivo en crudo (JPEG/PNG/WebP), sin FormData ni JSON.
+Toda llamada al backend pasa por `apiFetch()` (`model/api/http.ts`): agrega `VITE_API_URL` y el token del anfitrión, y convierte el cuerpo de error del contrato (`{ error, message, fields }`) en un `ApiError` con `status`, `code` y `fields`. Un fallo de red llega como `status: 0`. La portada (HU-2.6) usa `apiUpload()`: envía el archivo en crudo (JPEG/PNG/WebP), sin FormData ni JSON. La exportación del historial (HU-9.3) usa `apiDownload()`: mismo token y errores, pero devuelve el archivo binario y su nombre.
 
 | Capa | Dónde | Qué hace |
 | --- | --- | --- |
 | Tipos | `model/types/quiz.ts` | Formas de [`docs/contrato-api.md`](../docs/contrato-api.md), copiadas del contrato |
 | Rutas | `model/api/quizzes.ts` | Una función por ruta: `listQuizzes`, `getQuiz`, `createQuiz`, `updateQuiz`, `deleteQuiz`, `putQuizCover`, `deleteQuizCover` |
-| Caché | `model/quizzes/quizQueries.ts` | Hooks de TanStack Query (`useQuizzes`, `useQuiz` y mutaciones) que actualizan la lista y el detalle al guardar |
+| Historial | `model/api/history.ts` | `listGames`, `getGame` y `exportGameCsv` según el contrato |
+| Caché | `model/quizzes/quizQueries.ts` y `model/history/gameQueries.ts` | Hooks de TanStack Query para cuestionarios y partidas |
 | Medios | `model/api/mediaUrl.ts` | Resuelve `coverUrl` / `imageUrl` relativas (`/api/files/…`) con `VITE_API_URL` |
 
 Reglas comunes, en `app/AppProviders.tsx`:
@@ -158,6 +161,18 @@ El lobby muestra el PIN grande, la dirección para unirse, la portada del cuesti
 - **Final (HU-8.1 y 8.2):** con `game:finished`, `ui/game/Podium` muestra a las tres primeras personas en escalones animados (sin animación si el sistema pide reducir movimiento). "Ver tabla completa" lista a todos con puesto, puntaje, aciertos y tiempo promedio ("—" si no respondió nada). El orden, los puestos (los empates los comparten) y los totales los calcula el servidor.
 
 `start` y `next` comparten `hostCommand` en `useHostRoom`: si los eventos ya llevaron la sala más adelante, una respuesta atrasada no la hace retroceder.
+
+## Historial del anfitrión
+
+`features/history/` cubre HU-9.1, 9.2 y 9.3. La lista muestra solo las partidas guardadas de la cuenta, con fecha de cierre, participantes, preguntas proyectadas y motivo de cierre. El detalle presenta la tabla final y la distribución por pregunta tal como quedó guardada: no recalcula puestos, puntajes, promedios ni porcentaje de acierto.
+
+- Una pregunta presentada muestra el gráfico compacto y el conteo con el texto de cada opción.
+- Una pregunta no presentada se marca como tal y no convierte sus `null` en cero ni muestra una distribución inventada.
+- Una partida inexistente o ajena vuelve a la lista con un aviso; un fallo de red o del servidor permite reintentar.
+- "Exportar CSV" descarga el archivo que arma el backend, conserva su nombre `ucaboot-AAAA-MM-DD.csv`, no reconstruye el CSV en el navegador y no modifica la partida.
+- "Historial" está en la navegación del anfitrión.
+
+Las transformaciones de presentación están en `model/history/gamePresentation.ts` y la descarga en `model/history/exportCsv.ts`.
 
 ## Scripts
 

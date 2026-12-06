@@ -9,7 +9,8 @@ on:
   push:
     branches: [main, develop]
 
-# Read-only token: CI only reads the code, it never writes to the repo
+# Read-only token by default: the jobs only read the code. The docker job adds
+# packages: write for itself, because publishing the image writes to GHCR (not to the repo).
 permissions:
   contents: read
 
@@ -57,19 +58,70 @@ jobs:
       # build = tsc -b (typecheck) + vite build
       - run: npm run build
 
-  docker:
-    name: Docker images (build only)
+  # Report-only for now: production dependencies currently carry high-severity advisories,
+  # so this job cannot block merges yet. The step fails and prints a summary, but the job
+  # stays green. Make it a gate (drop continue-on-error) once the versions are updated.
+  audit:
+    name: Dependency audit (report only)
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        directory: [backend, frontend]
+    defaults:
+      run:
+        working-directory: ${{ matrix.directory }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      # Reads package-lock.json, so it needs no install. The report also goes to the run
+      # summary so a red step is not the only place to look.
+      - name: Audit production dependencies
+        continue-on-error: true
+        run: |
+          set +e
+          npm audit --omit=dev --audit-level=high > audit.txt 2>&1
+          status=$?
+          cat audit.txt
+          {
+            echo "### Dependencias de producción · ${{ matrix.directory }}"
+            echo
+            echo '```'
+            cat audit.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit $status
+
+  docker:
+    name: Docker images (build and publish)
+    runs-on: ubuntu-latest
+    # Needed to push the image to GHCR on main; the repo itself stays read-only
+    permissions:
+      contents: read
+      packages: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      # Same image Render will run (target runtime). Not pushed anywhere yet.
-      - name: Build backend image
+      # GHCR requires a lowercase name and the owner in GITHUB_REPOSITORY may not be
+      - name: Resolve image name
+        id: image
+        run: echo "name=ghcr.io/${GITHUB_REPOSITORY,,}-backend" >> "$GITHUB_OUTPUT"
+      - name: Log in to GHCR
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: echo "${{ github.token }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+      # Same image Render runs (target runtime). Only main publishes: the tagged image is the
+      # one that was tested, so production can run exactly these bytes.
+      - name: Build and publish backend image
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: backend
           target: runtime
-          push: false
+          push: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+          tags: |
+            ${{ steps.image.outputs.name }}:sha-${{ github.sha }}
+            ${{ steps.image.outputs.name }}:latest
           cache-from: type=gha,scope=backend
           cache-to: type=gha,mode=max,scope=backend
       - name: Build nginx image (frontend build + routing)

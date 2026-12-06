@@ -2,12 +2,19 @@ import { submitAnswer } from "../domain/game/answering.js";
 import { advance, closeQuestion, startGame } from "../domain/game/gameFlow.js";
 import type { Room } from "../domain/game/model/room.js";
 import { currentRound } from "../domain/game/roomSelectors.js";
+import type { EndReason } from "../domain/history/gameRecord.js";
 import type { Clock } from "../domain/ports/Clock.js";
 import type { GameNotifier } from "../domain/ports/GameNotifier.js";
+import type { Logger } from "../domain/ports/Logger.js";
 import type { RoomLock } from "../domain/ports/RoomLock.js";
 import type { RoomStateStore } from "../domain/ports/RoomStateStore.js";
 import type { Scheduler } from "../domain/ports/Scheduler.js";
 import { AppError } from "./errors.js";
+
+// HU-8.4: lo implementa GameHistoryService. Se declara acá para no acoplar el flujo del juego al historial completo.
+export type FinishedGameRecorder = {
+  recordFinishedGame(room: Room, endReason: EndReason): Promise<unknown>;
+};
 
 interface GameServiceDeps {
   rooms: RoomStateStore;
@@ -15,6 +22,8 @@ interface GameServiceDeps {
   clock: Clock;
   scheduler: Scheduler;
   notifier: GameNotifier;
+  history: FinishedGameRecorder;
+  logger: Logger;
 }
 
 const roundTimerKey = (pin: string) => `round:${pin}`;
@@ -86,7 +95,11 @@ export class GameService {
       const result = advance(room, fromQuestionIndex, now);
       if (!result.ok) throw new AppError(result.code);
       // Idempotent: duplicate advance or stale questionIndex leaves the room untouched (HU-7.4 FA2)
-      if (!result.advanced) return room;
+      if (!result.advanced) {
+        // The final screen was already reached: retry a store attempt that failed earlier (HU-8.4 FA1 y FA2)
+        if (room.phase === "final") await this.recordFinished(room);
+        return room;
+      }
 
       // Save first so a failure leaves the reveal intact without losing scores (HU-7.4 FA5)
       await this.deps.rooms.save(result.room);
@@ -95,9 +108,23 @@ export class GameService {
         this.deps.notifier.questionOpened(result.room, now);
       } else if (result.room.phase === "final") {
         this.deps.notifier.gameFinished(result.room);
+        // HU-8.4: the finished game is stored once the room reached the final screen
+        await this.recordFinished(result.room);
       }
       return result.room;
     });
+  }
+
+  // HU-8.4 FA1: a store failure never blocks the final screen; the insert is idempotent, so a retry is safe.
+  private async recordFinished(room: Room): Promise<void> {
+    try {
+      await this.deps.history.recordFinishedGame(room, "completed");
+    } catch (error) {
+      this.deps.logger.error("finished game was not stored", {
+        pin: room.pin,
+        reason: error instanceof Error ? error.message : String(error),
+      });
+    }
   }
 
   private scheduleQuestionClose(room: Room): void {

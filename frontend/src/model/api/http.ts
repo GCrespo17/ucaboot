@@ -57,10 +57,48 @@ export async function apiUpload<T>(
   });
 }
 
+export type DownloadedFile = { blob: Blob; filename: string | null };
+
+// Descarga binaria autenticada (CSV del historial): mismo token y errores que el JSON.
+export async function apiDownload(path: string, signal?: AbortSignal): Promise<DownloadedFile> {
+  const response = await send(path, { method: "GET", headers: {}, signal });
+  return {
+    blob: await response.blob(),
+    filename: filenameFromContentDisposition(response.headers.get("Content-Disposition")),
+  };
+}
+
+// El backend manda filename="ucaboot-AAAA-MM-DD.csv". Se acepta también filename*=UTF-8''…
+export function filenameFromContentDisposition(header: string | null): string | null {
+  if (!header) return null;
+
+  const encoded = /filename\*\s*=\s*UTF-8''([^;]+)/i.exec(header);
+  if (encoded?.[1]) {
+    try {
+      return decodeURIComponent(encoded[1].trim().replace(/^"|"$/g, ""));
+    } catch {
+      // Si el nombre codificado es inválido, se intenta con filename normal
+    }
+  }
+
+  const quoted = /filename\s*=\s*"([^"]+)"/i.exec(header);
+  if (quoted?.[1]) return quoted[1].trim();
+  const plain = /filename\s*=\s*([^;]+)/i.exec(header);
+  return plain?.[1]?.trim() ?? null;
+}
+
 async function requestJson<T>(
   path: string,
   init: { method: Method; headers: Record<string, string>; body?: BodyInit; signal?: AbortSignal },
 ): Promise<T> {
+  const response = await send(path, init);
+  return (response.status === 204 ? undefined : await response.json()) as T;
+}
+
+async function send(
+  path: string,
+  init: { method: Method; headers: Record<string, string>; body?: BodyInit; signal?: AbortSignal },
+): Promise<Response> {
   const headers: Record<string, string> = { ...init.headers };
   const token = await getAccessToken();
   if (token) headers.Authorization = `Bearer ${token}`;
@@ -80,7 +118,7 @@ async function requestJson<T>(
   }
 
   if (!response.ok) throw await toApiError(response);
-  return (response.status === 204 ? undefined : await response.json()) as T;
+  return response;
 }
 
 const BASE_ERROR_KEYS = new Set(["error", "message", "fields", "retryAfterSeconds"]);

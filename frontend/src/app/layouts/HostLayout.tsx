@@ -21,6 +21,12 @@ export function HostLayout() {
           >
             Mis cuestionarios
           </NavLink>
+          <NavLink
+            to="/anfitrion/historial"
+            className={({ isActive }) => (isActive ? `${styles.navLink} ${styles.navLinkActive}` : styles.navLink)}
+          >
+            Historial
+          </NavLink>
           {menu.displayName && (
             <NavLink
               to="/anfitrion/cuenta"
