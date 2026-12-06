@@ -20,6 +20,7 @@ export const ParticipantContainer: React.FC = () => {
     const { 
         status, 
         pin, 
+        currentQuestion,
         selectedOptionId, 
         lastRoundResult, 
         finalResult,
@@ -81,13 +82,19 @@ export const ParticipantContainer: React.FC = () => {
       return (
         <QuestionScreen
           onSelectOption={(optionId) => emitSubmitAnswer(optionId)}
+          options={(currentQuestion as any)?.options}
         />
       );
     }
 
     // 4. Respuesta registrada
     if (status === 'respondí') {
-      return <SubmittedScreen selectedOption={selectedOptionId || undefined} />;
+      return (
+        <SubmittedScreen 
+          selectedOption={selectedOptionId || undefined}
+          options={(currentQuestion as any)?.options} 
+        />
+      );
     }
 
     // 5. Resultado de la ronda
