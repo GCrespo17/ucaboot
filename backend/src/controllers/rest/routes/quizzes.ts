@@ -1,11 +1,13 @@
-import { Router } from "express";
+import express, { Router } from "express";
 import type { Container } from "../../../container.js";
 import { AppError } from "../../../services/errors.js";
 import { toQuestion, toQuizDetail, toQuizSummary } from "../../../views/quizViews.js";
 import { requireHost } from "../../middlewares/requireHost.js";
-import { parseCreateQuiz, parsePatchQuiz, parseQuestion } from "../quizInput.js";
+import { parseCreateQuiz, parsePatchQuiz, parseQuestion, parseQuestionOrder } from "../quizInput.js";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const imageBody = express.raw({ limit: "2mb", type: () => true });
 
 export function quizzesRouter(container: Container) {
   const router = Router();
@@ -35,9 +37,52 @@ export function quizzesRouter(container: Container) {
     res.json(toQuizDetail(quiz));
   });
 
+  router.put("/:quizId/cover", imageBody, async (req, res) => {
+    const bytes = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+    const quiz = await container.quizService.setCover(hostId(res), ownedQuizId(req.params.quizId), bytes);
+    res.json(toQuizDetail(quiz));
+  });
+
+  router.delete("/:quizId/cover", async (req, res) => {
+    const quiz = await container.quizService.clearCover(hostId(res), ownedQuizId(req.params.quizId));
+    res.json(toQuizDetail(quiz));
+  });
+
+  router.post("/:quizId/duplicate", async (req, res) => {
+    const quiz = await container.quizService.duplicate(hostId(res), ownedQuizId(req.params.quizId));
+    res.status(201).json(toQuizDetail(quiz));
+  });
+
   router.delete("/:quizId", async (req, res) => {
     await container.quizService.delete(hostId(res), ownedQuizId(req.params.quizId));
     res.status(204).send();
+  });
+
+  router.put("/:quizId/questions/order", async (req, res) => {
+    const body = parseQuestionOrder(req.body);
+    if (!body.ok) throw new AppError("VALIDATION_ERROR", "Invalid request", { fields: body.fields });
+    const quiz = await container.quizService.reorder(hostId(res), ownedQuizId(req.params.quizId), body.value.questionIds);
+    res.json(toQuizDetail(quiz));
+  });
+
+  router.put("/:quizId/questions/:questionId/image", imageBody, async (req, res) => {
+    const bytes = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+    const question = await container.quizService.setQuestionImage(
+      hostId(res),
+      ownedQuizId(req.params.quizId),
+      await ownedQuestionId(container, hostId(res), req.params.quizId, req.params.questionId),
+      bytes,
+    );
+    res.json(toQuestion(question));
+  });
+
+  router.delete("/:quizId/questions/:questionId/image", async (req, res) => {
+    const question = await container.quizService.clearQuestionImage(
+      hostId(res),
+      ownedQuizId(req.params.quizId),
+      await ownedQuestionId(container, hostId(res), req.params.quizId, req.params.questionId),
+    );
+    res.json(toQuestion(question));
   });
 
   router.post("/:quizId/questions", async (req, res) => {

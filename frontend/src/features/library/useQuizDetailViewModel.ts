@@ -1,10 +1,15 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { apiErrorMessage, isApiError } from "../../model/api/http";
+import { mediaUrl } from "../../model/api/mediaUrl";
+import { previewSlides } from "../../model/quizzes/preview";
 import { useDeleteQuestion, useDeleteQuiz, useQuiz } from "../../model/quizzes/quizQueries";
 import type { Question } from "../../model/types/quiz";
 import type { LibraryNotice } from "./useLibraryViewModel";
 import { formatUpdatedAt, questionCountLabel } from "./formatUpdatedAt";
+import { useDuplicate } from "./useDuplicate";
+import { useQuestionOrder } from "./useQuestionOrder";
+import { useStartGame } from "./useStartGame";
 
 const LIBRARY = "/anfitrion/cuestionarios";
 const NOT_AVAILABLE: LibraryNotice = { notice: "Ese cuestionario no está disponible." };
@@ -13,11 +18,17 @@ const NOT_AVAILABLE: LibraryNotice = { notice: "Ese cuestionario no está dispon
 type QuestionEditor = "nueva" | Question | null;
 
 // HU-2.3 ver el detalle, HU-2.4 editar sus datos y HU-2.5 eliminarlo.
-// HU-3.1 a HU-3.3 agregar, editar y eliminar sus preguntas.
+// HU-3.1 a HU-3.3 agregar, editar y eliminar sus preguntas. HU-4.1 iniciar partida. HU-2.8 vista previa.
+// HU-2.7 duplicar y HU-3.4 reordenar las preguntas.
 export function useQuizDetailViewModel(quizId: string) {
   const navigate = useNavigate();
+  const location = useLocation();
   const quiz = useQuiz(quizId);
   const deleteQuiz = useDeleteQuiz();
+  const startGame = useStartGame();
+  const duplicate = useDuplicate();
+  // Aviso que deja otra pantalla al abrir este detalle (p. ej. "Se creó «… (copia)»")
+  const [notice, setNotice] = useState(() => (location.state as LibraryNotice)?.notice ?? null);
   const deleteQuestion = useDeleteQuestion(quizId);
   const [editing, setEditing] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
@@ -26,12 +37,19 @@ export function useQuizDetailViewModel(quizId: string) {
   const [questionToDelete, setQuestionToDelete] = useState<Question | null>(null);
   const [deleteQuestionError, setDeleteQuestionError] = useState<string | null>(null);
   const [questionNotice, setQuestionNotice] = useState<string | null>(null);
+  const [imageQuestionId, setImageQuestionId] = useState<string | null>(null);
+  const order = useQuestionOrder(quizId, quiz.data?.questions ?? [], () => {
+    // HU-3.4 FA5: el conjunto cambió en otra sesión; se recarga y se pide ordenar de nuevo
+    setQuestionNotice("Las preguntas cambiaron mientras las ordenabas. La lista está actualizada; ordénala de nuevo.");
+    void quiz.refetch();
+  });
 
   // FA1: inexistente o de otra cuenta. No se muestra nada y se vuelve a la lista con aviso.
   const notFound = isApiError(quiz.error, "QUIZ_NOT_FOUND");
 
   const data = quiz.data;
   const findQuestion = (questionId: string) => data?.questions.find((q) => q.id === questionId) ?? null;
+  const imageQuestion = imageQuestionId ? findQuestion(imageQuestionId) : null;
   const details = data && {
     title: data.title,
     description: data.description,
@@ -40,6 +58,7 @@ export function useQuizDetailViewModel(quizId: string) {
       id: question.id,
       number: question.position + 1,
       text: question.text,
+      imageSrc: mediaUrl(question.imageUrl),
       meta: `${question.timeLimitSeconds} s · ${question.basePoints} puntos · ${question.options.length} opciones`,
       options: question.options.map((option) => ({
         id: option.id,
@@ -71,6 +90,12 @@ export function useQuizDetailViewModel(quizId: string) {
   // cuestionario ya no existen, la pantalla deja de mostrarlos.
   function cancelQuestionEditor() {
     setQuestionEditor(null);
+    void quiz.refetch();
+  }
+
+  function questionMissing() {
+    setImageQuestionId(null);
+    setQuestionNotice("Esa pregunta ya no existe. La lista está actualizada.");
     void quiz.refetch();
   }
 
@@ -134,5 +159,38 @@ export function useQuizDetailViewModel(quizId: string) {
     confirmDeleteQuestion,
     questionNotice,
     dismissQuestionNotice: () => setQuestionNotice(null),
+
+    imageQuestion,
+    openImageDialog: (questionId: string) => {
+      setQuestionNotice(null);
+      setImageQuestionId(questionId);
+    },
+    closeImageDialog: () => setImageQuestionId(null),
+    questionMissing,
+
+    startGame,
+    startGameLabel: startGame.startingQuizId != null ? "Abriendo sala…" : "Iniciar partida",
+    startPending: startGame.startingQuizId != null,
+    startQuiz: () => startGame.start(quizId),
+
+    notice,
+    dismissNotice: () => setNotice(null),
+
+    order,
+    startOrdering: () => {
+      setQuestionNotice(null);
+      order.start();
+    },
+
+    // HU-2.7: disponible aunque el cuestionario esté en una partida
+    duplicate: () => duplicate.duplicate(quizId),
+    duplicating: duplicate.duplicatingQuizId != null,
+    duplicateError: duplicate.error,
+    dismissDuplicateError: duplicate.dismissError,
+
+    // HU-2.8 FA1: sin preguntas completas no se abre la vista previa
+    previewPath: `${LIBRARY}/${quizId}/vista-previa`,
+    canPreview: data ? previewSlides(data).length > 0 : false,
+    previewHint: "Agrega al menos una pregunta completa para ver la vista previa",
   };
 }

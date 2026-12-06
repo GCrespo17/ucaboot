@@ -4,7 +4,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("./config", () => ({ API_URL: "http://api.test" }));
 vi.mock("../auth/supabase", () => ({ getAccessToken: vi.fn(async () => "token-de-prueba") }));
 
-const { ApiError, apiErrorMessage, apiFetch, apiFieldErrors } = await import("./http");
+const {
+  ApiError,
+  apiDownload,
+  apiErrorMessage,
+  apiFetch,
+  apiFieldErrors,
+  apiUpload,
+  filenameFromContentDisposition,
+} = await import("./http");
 const { getAccessToken } = await import("../auth/supabase");
 
 const fetchMock = vi.fn<typeof fetch>();
@@ -58,7 +66,18 @@ describe("apiFetch", () => {
     const error = await apiFetch("/api/quizzes").catch((e: unknown) => e);
 
     expect(error).toBeInstanceOf(ApiError);
-    expect(error).toMatchObject({ status: 400, code: "VALIDATION_ERROR", fields: { title: "TOO_LONG" } });
+    expect(error).toMatchObject({ status: 400, code: "VALIDATION_ERROR", fields: { title: "TOO_LONG" }, details: {} });
+  });
+
+  it("guarda los datos extra del cuerpo de error en details", async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse(409, { error: "HOST_HAS_OPEN_ROOM", message: "x", pin: "042137", quizId: "q2", phase: "lobby" }),
+    );
+
+    await expect(apiFetch("/api/rooms", { method: "POST", body: { quizId: "q1" } })).rejects.toMatchObject({
+      code: "HOST_HAS_OPEN_ROOM",
+      details: { pin: "042137", quizId: "q2", phase: "lobby" },
+    });
   });
 
   it("usa INTERNAL si el error no trae cuerpo JSON", async () => {
@@ -81,6 +100,96 @@ describe("apiFetch", () => {
   });
 });
 
+describe("apiUpload", () => {
+  it("envía el Blob en crudo con el Content-Type de la imagen", async () => {
+    const file = new Blob([new Uint8Array([1, 2, 3])], { type: "image/png" });
+    fetchMock.mockResolvedValue(jsonResponse(200, { id: "q1", coverUrl: "/api/files/a.png" }));
+
+    const result = await apiUpload("/api/quizzes/q1/cover", file, "image/png");
+
+    expect(result).toEqual({ id: "q1", coverUrl: "/api/files/a.png" });
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe("http://api.test/api/quizzes/q1/cover");
+    expect(init?.method).toBe("PUT");
+    expect(init?.headers).toEqual({
+      Authorization: "Bearer token-de-prueba",
+      "Content-Type": "image/png",
+    });
+    expect(init?.body).toBe(file);
+  });
+
+  it("conserva los códigos de error de la portada", async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse(415, { error: "UNSUPPORTED_MEDIA_TYPE", message: "x" }));
+    await expect(apiUpload("/api/quizzes/q1/cover", new Blob(), "image/gif")).rejects.toMatchObject({
+      status: 415,
+      code: "UNSUPPORTED_MEDIA_TYPE",
+    });
+
+    fetchMock.mockResolvedValueOnce(jsonResponse(413, { error: "PAYLOAD_TOO_LARGE", message: "x" }));
+    await expect(apiUpload("/api/quizzes/q1/cover", new Blob(), "image/jpeg")).rejects.toMatchObject({
+      status: 413,
+      code: "PAYLOAD_TOO_LARGE",
+    });
+
+    fetchMock.mockResolvedValueOnce(jsonResponse(409, { error: "QUIZ_IN_GAME", message: "x" }));
+    await expect(apiUpload("/api/quizzes/q1/cover", new Blob(), "image/jpeg")).rejects.toMatchObject({
+      status: 409,
+      code: "QUIZ_IN_GAME",
+    });
+
+    fetchMock.mockResolvedValueOnce(jsonResponse(404, { error: "QUIZ_NOT_FOUND", message: "x" }));
+    await expect(apiUpload("/api/quizzes/q1/cover", new Blob(), "image/jpeg")).rejects.toMatchObject({
+      status: 404,
+      code: "QUIZ_NOT_FOUND",
+    });
+  });
+});
+
+describe("apiDownload", () => {
+  it("descarga el archivo con el token y lee el nombre del encabezado", async () => {
+    const body = new Blob(["puesto,apodo\n1,Ana"], { type: "text/csv" });
+    fetchMock.mockResolvedValue(
+      new Response(body, {
+        status: 200,
+        headers: { "Content-Disposition": 'attachment; filename="ucaboot-2026-11-24.csv"' },
+      }),
+    );
+
+    const result = await apiDownload("/api/games/g1/export.csv");
+
+    expect(await result.blob.text()).toBe("puesto,apodo\n1,Ana");
+    expect(result.filename).toBe("ucaboot-2026-11-24.csv");
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe("http://api.test/api/games/g1/export.csv");
+    expect(init?.method).toBe("GET");
+    expect(init?.headers).toEqual({ Authorization: "Bearer token-de-prueba" });
+  });
+
+  it("traduce un 404 del archivo y un fallo de red", async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse(404, { error: "GAME_NOT_FOUND", message: "x" }));
+    await expect(apiDownload("/api/games/g1/export.csv")).rejects.toMatchObject({
+      status: 404,
+      code: "GAME_NOT_FOUND",
+    });
+
+    fetchMock.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    await expect(apiDownload("/api/games/g1/export.csv")).rejects.toMatchObject({ status: 0, code: "NETWORK" });
+  });
+
+  it("acepta filename normal o codificado y devuelve null sin encabezado", () => {
+    expect(filenameFromContentDisposition('attachment; filename="ucaboot-2026-11-24.csv"')).toBe(
+      "ucaboot-2026-11-24.csv",
+    );
+    expect(filenameFromContentDisposition("attachment; filename=ucaboot-2026-11-24.csv")).toBe(
+      "ucaboot-2026-11-24.csv",
+    );
+    expect(filenameFromContentDisposition("attachment; filename*=UTF-8''ucaboot-2026-11-24.csv")).toBe(
+      "ucaboot-2026-11-24.csv",
+    );
+    expect(filenameFromContentDisposition(null)).toBeNull();
+  });
+});
+
 describe("mensajes de error", () => {
   it("traduce los códigos de campo del API", () => {
     const error = new ApiError(400, "VALIDATION_ERROR", { title: "REQUIRED", description: "TOO_LONG", x: "RARO" });
@@ -97,5 +206,15 @@ describe("mensajes de error", () => {
       "Demasiadas peticiones. Espera 42 s y vuelve a intentar.",
     );
     expect(apiErrorMessage(new Error("otro"))).toBe("Algo salió mal. Vuelve a intentar.");
+  });
+
+  it("HU-2.9: explica que el cuestionario está en una partida, no un error genérico", () => {
+    expect(apiErrorMessage(new ApiError(409, "QUIZ_IN_GAME"))).toMatch(/está en una partida abierta/);
+  });
+
+  it("explica partida activa e imagen inválida o demasiado grande", () => {
+    expect(apiErrorMessage(new ApiError(409, "QUIZ_IN_GAME"))).toMatch(/partida abierta/);
+    expect(apiErrorMessage(new ApiError(415, "UNSUPPORTED_MEDIA_TYPE"))).toMatch(/JPEG, PNG o WebP/);
+    expect(apiErrorMessage(new ApiError(413, "PAYLOAD_TOO_LARGE"))).toMatch(/2 MB/);
   });
 });

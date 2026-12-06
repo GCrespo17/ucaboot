@@ -3,9 +3,15 @@ import {
   createQuestion,
   createQuiz,
   deleteQuestion,
+  deleteQuestionImage,
   deleteQuiz,
+  deleteQuizCover,
+  duplicateQuiz,
   getQuiz,
   listQuizzes,
+  putQuestionImage,
+  putQuizCover,
+  reorderQuestions,
   updateQuestion,
   updateQuiz,
 } from "../api/quizzes";
@@ -63,6 +69,30 @@ export function useDeleteQuiz() {
   });
 }
 
+function rememberQuiz(queryClient: QueryClient, quiz: QuizDetail) {
+  queryClient.setQueryData(quizKeys.detail(quiz.id), quiz);
+  void queryClient.invalidateQueries({ queryKey: quizKeys.list });
+}
+
+// HU-2.6: subir o reemplazar la portada
+export function useSetQuizCover(quizId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ file, contentType }: { file: Blob; contentType: string }) =>
+      putQuizCover(quizId, file, contentType),
+    onSuccess: (quiz) => rememberQuiz(queryClient, quiz),
+  });
+}
+
+// HU-2.6: quitar la portada
+export function useClearQuizCover(quizId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => deleteQuizCover(quizId),
+    onSuccess: (quiz) => rememberQuiz(queryClient, quiz),
+  });
+}
+
 // Preguntas (HU-3.1 a HU-3.3). La respuesta trae solo la pregunta: se ajusta el detalle en caché
 // para verla al instante y luego se vuelve a pedir, porque el servidor también movió updatedAt.
 function refreshQuiz(queryClient: QueryClient, quizId: string, update: (questions: Question[]) => Question[]) {
@@ -104,5 +134,55 @@ export function useDeleteQuestion(quizId: string) {
       refreshQuiz(queryClient, quizId, (questions) =>
         questions.filter((q) => q.id !== questionId).map((q, position) => ({ ...q, position })),
       ),
+  });
+}
+
+// HU-3.5: la respuesta trae la pregunta con su imageUrl nueva o null
+export function useSetQuestionImage(quizId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      questionId,
+      file,
+      contentType,
+    }: {
+      questionId: string;
+      file: Blob;
+      contentType: string;
+    }) => putQuestionImage(quizId, questionId, file, contentType),
+    onSuccess: (question) =>
+      refreshQuiz(queryClient, quizId, (questions) => questions.map((q) => (q.id === question.id ? question : q))),
+  });
+}
+
+export function useClearQuestionImage(quizId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (questionId: string) => deleteQuestionImage(quizId, questionId),
+    onSuccess: (question) =>
+      refreshQuiz(queryClient, quizId, (questions) => questions.map((q) => (q.id === question.id ? question : q))),
+  });
+}
+
+// HU-2.7. La copia queda en caché para abrir su detalle sin otra petición.
+export function useDuplicateQuiz() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (quizId: string) => duplicateQuiz(quizId),
+    onSuccess: (copy) => queryClient.setQueryData(quizKeys.detail(copy.id), copy),
+    // Haya copia o no (FA1: el original ya no existe), la lista se vuelve a pedir
+    onSettled: () => queryClient.invalidateQueries({ queryKey: quizKeys.list }),
+  });
+}
+
+// HU-3.4. El servidor devuelve el detalle con el orden nuevo.
+export function useReorderQuestions(quizId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (questionIds: string[]) => reorderQuestions(quizId, questionIds),
+    onSuccess: (quiz) => {
+      queryClient.setQueryData(quizKeys.detail(quiz.id), quiz);
+      void queryClient.invalidateQueries({ queryKey: quizKeys.list });
+    },
   });
 }

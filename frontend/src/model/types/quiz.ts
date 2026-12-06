@@ -5,7 +5,7 @@ export interface QuizSummary {
   id: string;
   title: string;
   description: string | null;
-  coverUrl: string | null; // null en el corte 1
+  coverUrl: string | null; // null hasta que el anfitrión sube una (HU-2.6)
   questionCount: number;
   updatedAt: string;
 }
@@ -14,7 +14,7 @@ export interface QuizDetail {
   id: string;
   title: string;
   description: string | null;
-  coverUrl: string | null; // null en el corte 1
+  coverUrl: string | null; // null hasta que el anfitrión sube una (HU-2.6)
   questionCount: number;
   createdAt: string;
   updatedAt: string;
@@ -27,7 +27,7 @@ export type TimeLimit = (typeof TIME_LIMITS)[number];
 export interface Question {
   id: string;
   text: string;
-  imageUrl: string | null; // null en el corte 1
+  imageUrl: string | null; // null hasta que el anfitrión adjunta una (HU-3.5)
   timeLimitSeconds: TimeLimit;
   basePoints: number;
   position: number;
@@ -45,6 +45,11 @@ export interface Option {
 export interface QuizInput {
   title: string;
   description: string | null;
+}
+
+// Cuerpo de PUT /api/quizzes/:quizId/questions/order
+export interface QuestionOrder {
+  questionIds: string[];
 }
 
 // Cuerpo de POST y PATCH de una pregunta: sin id ni position, las opciones en orden

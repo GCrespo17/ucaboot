@@ -40,6 +40,7 @@ Los tipos de TypeScript entran con las rutas, duplicados en `backend/src/views/`
 - Los campos que este documento no nombra se ignoran.
 - `GET` sin resultados de lista responde **200** con `quizzes: []`. El **404** es solo de un `id` concreto.
 - `DELETE` responde **204** sin cuerpo. Confirmar el borrado es de la pantalla: el API borra al recibir la petición.
+- Si el cuestionario tiene una sala abierta (lobby, pregunta o revelación), editar, borrar, reordenar y cambiar imágenes responden **409** `QUIZ_IN_GAME`. Duplicar y leer siguen disponibles. El bloqueo usa el mismo candado que crear una sala, para que dos pestañas no se pisen.
 - Un fallo no previsto es **500** `INTERNAL` con `{ "error": "INTERNAL", "message": "Unexpected error" }`. No incluye el error interno. Lo ya guardado no cambia.
 - Sin token, o con un token inválido o vencido, cualquier ruta responde **401**:
 
@@ -55,7 +56,7 @@ Los tipos de TypeScript entran con las rutas, duplicados en `backend/src/views/`
   { "error": "RATE_LIMITED", "message": "Too many requests", "retryAfterSeconds": 42 }
   ```
 
-- `coverUrl` e `imageUrl` viajan siempre y, en este corte, valen `null`. Subir imágenes es de corte 2.
+- `coverUrl` e `imageUrl` viajan siempre. Son `null` hasta que el anfitrión sube un archivo (HU-2.6 y HU-3.5).
 - `position` de una opción fija el color y la forma, igual que en el contrato de eventos: `0 → red/triangle`, `1 → blue/diamond`, `2 → yellow/circle`, `3 → green/square`.
 - En la partida, el contrato de eventos llama `timeLimit` a los segundos de la pregunta. Aquí el campo guardado se llama `timeLimitSeconds`.
 
@@ -85,7 +86,7 @@ interface QuizDetail {
 interface Question {
   id: string;
   text: string;
-  imageUrl: string | null; // null en este corte
+  imageUrl: string | null; // null hasta HU-3.5
   timeLimitSeconds: 5 | 10 | 15 | 20 | 30;
   basePoints: number;
   position: number; // 0 = primera de la partida
@@ -284,6 +285,20 @@ Elimina el cuestionario, sus preguntas y sus opciones.
 
 El historial de partidas ya guardadas es de corte 2 y no forma parte de esta respuesta.
 
+### `POST /api/quizzes/:quizId/duplicate` (HU-2.7)
+
+Responde **201** con un `QuizDetail` de la copia. El título es el original más ` (copia)`, recortado a 80 caracteres conservando el sufijo. Si el título ya termina en ` (copia)`, se añade otro. La copia incluye descripción, portada, preguntas y opciones, con ids nuevos. No copia partidas. El original no cambia. Una partida activa del original no impide duplicar. Un cuestionario ajeno responde **404** `QUIZ_NOT_FOUND`. Si la copia no puede completarse, no queda un cuestionario parcial. La portada, si existe, se copia a un archivo nuevo: la copia no comparte el archivo del original.
+
+### `PUT /api/quizzes/:quizId/cover` y `DELETE /api/quizzes/:quizId/cover` (HU-2.6)
+
+`PUT` no manda JSON. El cuerpo es el archivo, como máximo 2 MB. El tipo se decide por los primeros bytes (JPEG, PNG o WebP), no por la cabecera `Content-Type`. Responde **200** con el `QuizDetail` y `coverUrl` apuntando al archivo. Reemplazar borra el archivo anterior. `DELETE` deja `coverUrl` en `null` y borra el archivo. Un archivo que no es imagen responde **415** `UNSUPPORTED_MEDIA_TYPE`. Más de 2 MB responde **413** `PAYLOAD_TOO_LARGE`. Con partida activa, **409** `QUIZ_IN_GAME`.
+
+En local `coverUrl` es una ruta `/api/files/<nombre>`. En la nube es la URL pública del bucket de Supabase Storage. El bucket se crea público solo para lectura: escribe el backend con la clave de servicio, que no va al repositorio.
+
+```json
+{ "error": "UNSUPPORTED_MEDIA_TYPE", "message": "Unsupported image" }
+```
+
 ## 4. Preguntas
 
 El cuerpo de alta y el de edición son el mismo. No lleva `id` ni `position`. Las filas que el formulario dejó vacías no se envían: un `text` vacío es un error, el servidor no descarta la opción.
@@ -354,7 +369,7 @@ Agrega la pregunta al final del orden. O se guarda completa, con sus opciones, o
 
 ### `PATCH /api/quizzes/:quizId/questions/:questionId` (HU-3.2)
 
-Reemplaza el contenido de esa pregunta y conserva su `position`. El conjunto de opciones se sustituye entero: los `id` de las opciones de la respuesta son nuevos. El `id` de la pregunta no cambia. `imageUrl` sigue en `null` en este corte.
+Reemplaza el contenido de esa pregunta y conserva su `position`. El conjunto de opciones se sustituye entero: los `id` de las opciones de la respuesta son nuevos. El `id` de la pregunta no cambia. `imageUrl` no cambia en este reemplazo: se adjunta o se quita con `PUT` y `DELETE /api/quizzes/:quizId/questions/:questionId/image`, el mismo cuerpo binario y los mismos errores que la portada. Borrar la pregunta borra su archivo. Duplicar el cuestionario copia el archivo a un nombre nuevo.
 
 ```jsonc
 // 200: la misma forma que el 201 del alta, con el position que ya tenía
@@ -411,6 +426,21 @@ El cliente vuelve a pedir `GET /api/quizzes/:quizId` para ver las posiciones nue
 { "error": "QUESTION_NOT_FOUND", "message": "Question not found" }
 ```
 
+### `PUT /api/quizzes/:quizId/questions/order` (HU-3.4)
+
+```jsonc
+// petición
+{ "questionIds": ["id-de-la-segunda", "id-de-la-primera"] }
+
+// 200: QuizDetail con las preguntas en ese orden y position 0..n-1
+```
+
+`questionIds` tiene que ser exactamente las preguntas actuales, sin faltantes ni repetidas. Si no, **409** `QUESTION_SET_CHANGED` y el orden guardado no cambia. Si el orden pedido es el que ya está, responde **200** y no mueve `updatedAt`. Reordenar no cambia textos, opciones, tiempos, puntajes ni imágenes. Un cuestionario ajeno responde **404**.
+
+```json
+{ "error": "QUESTION_SET_CHANGED", "message": "Question set changed" }
+```
+
 ## 5. Códigos de error
 
 | Código | Estado | Dónde |
@@ -419,6 +449,11 @@ El cliente vuelve a pedir `GET /api/quizzes/:quizId` para ver las posiciones nue
 | `UNAUTHORIZED` | 401 | Sin token, token inválido o token vencido |
 | `QUIZ_NOT_FOUND` | 404 | El cuestionario no existe o es de otra cuenta |
 | `QUESTION_NOT_FOUND` | 404 | La pregunta no pertenece a un cuestionario de esta cuenta |
+| `GAME_NOT_FOUND` | 404 | La partida no existe o es de otra cuenta |
+| `QUESTION_SET_CHANGED` | 409 | El orden no es una permutación de las preguntas actuales |
+| `QUIZ_IN_GAME` | 409 | El cuestionario tiene una sala abierta. No se edita ni se borra. Duplicar sí se permite |
+| `UNSUPPORTED_MEDIA_TYPE` | 415 | El archivo no es JPEG, PNG ni WebP |
+| `PAYLOAD_TOO_LARGE` | 413 | El cuerpo supera el límite (32 KB de JSON, o 2 MB en una imagen) |
 | `INTERNAL` | 500 | Fallo no previsto. Los datos guardados no cambian |
 
 `QUESTION_NOT_FOUND` todavía no está en `backend/src/services/errors.ts`. Se agrega en el PR de las rutas.
@@ -427,12 +462,8 @@ El cliente vuelve a pedir `GET /api/quizzes/:quizId` para ver las posiciones nue
 
 Estas historias no tienen ruta aquí. El editor de corte 1 no las llama.
 
-- HU-2.6, portada. `coverUrl` llega en `null`.
-- HU-2.7, duplicar un cuestionario.
 - HU-2.8, vista previa. No crea sala ni puntaje.
-- HU-2.9, rechazar edición o borrado mientras hay una partida abierta de ese cuestionario.
-- HU-3.4, reordenar preguntas. En este corte el orden lo fijan el alta (al final) y el borrado (compacta).
-- HU-3.5, imagen de la pregunta. `imageUrl` llega en `null`.
+- HU-8.4, guardar la partida. No tiene ruta: lo escribe el backend al cerrar la sala (ver [contrato de eventos](contrato-eventos.md), sección 8). El historial se consulta en HU-9.1.
 
 ## 7. De la biblioteca a la sala
 
@@ -449,3 +480,85 @@ DELETE /api/quizzes/:id                 ─────▶ 204
 ```
 
 `POST /api/rooms` con un cuestionario sin preguntas jugables sigue respondiendo **422** `NO_VALID_QUESTIONS`, como ya dice el contrato de eventos. Un cuestionario recién creado todavía no puede abrir sala.
+
+## 8. Historial (HU-9.1 y HU-9.2)
+
+Las partidas las escribe el backend al cerrar la sala (HU-8.4, [contrato de eventos](contrato-eventos.md)). Estas rutas solo leen. Una partida de otra cuenta y una inexistente responden igual: **404** `GAME_NOT_FOUND`. Una sala todavía en juego no aparece.
+
+### `GET /api/games` (HU-9.1)
+
+```json
+{
+  "games": [
+    {
+      "id": "6b1e2c3a-1111-4111-8111-111111111111",
+      "quizTitle": "Capitales",
+      "finishedAt": "2026-11-24T22:15:00.000Z",
+      "playerCount": 4,
+      "presentedQuestions": 3,
+      "totalQuestions": 5,
+      "endReason": "completed"
+    }
+  ]
+}
+```
+
+`endReason` es `completed` o `hostAbsent`. El orden es `finishedAt` descendente. Sin partidas: **200** con `games: []`. El título es el de la copia jugada, no el del cuestionario vivo.
+
+### `GET /api/games/:gameId` (HU-9.2)
+
+```json
+{
+  "id": "6b1e2c3a-1111-4111-8111-111111111111",
+  "quizTitle": "Capitales",
+  "finishedAt": "2026-11-24T22:15:00.000Z",
+  "playerCount": 4,
+  "presentedQuestions": 3,
+  "totalQuestions": 5,
+  "endReason": "hostAbsent",
+  "accuracyPercent": 33.3,
+  "players": [
+    {
+      "nickname": "Ana",
+      "rank": 1,
+      "totalScore": 900,
+      "correctCount": 1,
+      "answeredCount": 2,
+      "avgResponseSeconds": 1.5
+    }
+  ],
+  "questions": [
+    {
+      "position": 0,
+      "text": "Capital de Francia",
+      "presented": true,
+      "noAnswerCount": 1,
+      "options": [
+        { "text": "París", "isCorrect": true, "count": 2 },
+        { "text": "Roma", "isCorrect": false, "count": 1 }
+      ]
+    },
+    {
+      "position": 1,
+      "text": "No se alcanzó a proyectar",
+      "presented": false,
+      "noAnswerCount": null,
+      "options": [{ "text": "Sí", "isCorrect": true, "count": null }]
+    }
+  ]
+}
+```
+
+`accuracyPercent` es las respuestas correctas aceptadas divididas entre participantes por preguntas presentadas, en porcentaje, con un decimal. Una pregunta no presentada no entra en ese cálculo y sus `count` y `noAnswerCount` llegan en `null`. `avgResponseSeconds` es `null` si el participante no tuvo ninguna respuesta aceptada. Los números salen del registro guardado: no se recalculan con el cuestionario vivo.
+
+Un `gameId` que no es UUID responde **404**, igual que una partida ajena.
+
+```json
+{ "error": "GAME_NOT_FOUND", "message": "Game not found" }
+```
+
+### `GET /api/games/:gameId/export.csv` (HU-9.3)
+
+Misma autorización que el detalle. Responde **200** con `Content-Type: text/csv; charset=utf-8` y `Content-Disposition: attachment; filename="ucaboot-<fecha>.csv"`, donde `<fecha>` es el día UTC de `finishedAt`. El cuerpo empieza con la marca de orden de bytes. No tiene tipo en el frontend: el navegador descarga el archivo.
+
+Columnas, en este orden: `puesto`, `apodo`, `puntaje`, `aciertos`, `respuestas`, `tiempo promedio (s)`. La última queda vacía si no hubo respuestas aceptadas. Una partida ajena o inexistente responde **404** `GAME_NOT_FOUND`, sin archivo.

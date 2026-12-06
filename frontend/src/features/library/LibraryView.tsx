@@ -5,6 +5,7 @@ import { FormMessage } from "../../ui/FormMessage";
 import { LinkButton } from "../../ui/LinkButton";
 import styles from "./Library.module.css";
 import { QuizFormDialog } from "./QuizFormDialog";
+import { StartGameDialog } from "./StartGameDialog";
 import { useLibraryViewModel } from "./useLibraryViewModel";
 
 export function LibraryView() {
@@ -21,6 +22,15 @@ export function LibraryView() {
         <div className={styles.notice}>
           <FormMessage tone="info">{vm.notice}</FormMessage>
           <Button variant="secondary" onClick={vm.dismissNotice} aria-label="Cerrar aviso">
+            ×
+          </Button>
+        </div>
+      )}
+
+      {vm.duplicateError && (
+        <div className={styles.notice}>
+          <FormMessage>{vm.duplicateError}</FormMessage>
+          <Button variant="secondary" onClick={vm.dismissDuplicateError} aria-label="Cerrar aviso">
             ×
           </Button>
         </div>
@@ -55,6 +65,9 @@ export function LibraryView() {
         <ul className={styles.grid}>
           {vm.items.map((quiz) => (
             <li key={quiz.id} className={styles.card}>
+              {quiz.coverSrc && (
+                <img src={quiz.coverSrc} alt="" className={styles.cardCover} loading="lazy" />
+              )}
               <h2 className={styles.cardTitle}>
                 <Link to={quiz.href}>{quiz.title}</Link>
               </h2>
@@ -63,9 +76,20 @@ export function LibraryView() {
                 {quiz.questions} · {quiz.updated}
               </p>
               <div className={styles.cardActions}>
+                <Button onClick={() => vm.startGame.start(quiz.id)} disabled={vm.startDisabled}>
+                  {quiz.starting ? "Abriendo sala…" : "Iniciar partida"}
+                </Button>
                 <LinkButton to={quiz.href} variant="secondary">
                   Abrir
                 </LinkButton>
+                <Button
+                  variant="secondary"
+                  onClick={() => vm.duplicate(quiz.id)}
+                  disabled={vm.duplicateDisabled}
+                  aria-label={`Duplicar «${quiz.title}»`}
+                >
+                  {quiz.duplicating ? "Duplicando…" : "Duplicar"}
+                </Button>
                 <Button variant="secondary" onClick={() => vm.askDelete(quiz.id)}>
                   Eliminar
                 </Button>
@@ -74,6 +98,8 @@ export function LibraryView() {
           ))}
         </ul>
       )}
+
+      <StartGameDialog startGame={vm.startGame} />
 
       <QuizFormDialog open={vm.creating} onSaved={vm.onCreated} onCancel={vm.closeCreate} />
 

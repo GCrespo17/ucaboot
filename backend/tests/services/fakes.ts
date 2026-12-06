@@ -1,4 +1,5 @@
 import type { Room } from "../../src/domain/game/model/room.js";
+import type { EndReason } from "../../src/domain/history/gameRecord.js";
 import type { Clock } from "../../src/domain/ports/Clock.js";
 import type { GameNotifier } from "../../src/domain/ports/GameNotifier.js";
 import type { IdGenerator } from "../../src/domain/ports/IdGenerator.js";
@@ -41,6 +42,10 @@ export class ManualScheduler implements Scheduler {
     return this.tasks.has(key);
   }
 
+  scheduledAt(key: string): number | undefined {
+    return this.tasks.get(key)?.at;
+  }
+
   async runDue(now: number): Promise<void> {
     for (const [key, { at, task }] of [...this.tasks]) {
       if (at > now) continue;
@@ -76,6 +81,7 @@ export interface Notification {
   method: keyof GameNotifier;
   pin: string;
   phase: Room["phase"];
+  now?: number;
 }
 
 export class RecordingNotifier implements GameNotifier {
@@ -83,6 +89,36 @@ export class RecordingNotifier implements GameNotifier {
 
   lobbyChanged(room: Room): void {
     this.notifications.push({ method: "lobbyChanged", pin: room.pin, phase: room.phase });
+  }
+
+  questionOpened(room: Room, now: number): void {
+    this.notifications.push({ method: "questionOpened", pin: room.pin, phase: room.phase, now });
+  }
+
+  answerCountChanged(room: Room): void {
+    this.notifications.push({ method: "answerCountChanged", pin: room.pin, phase: room.phase });
+  }
+
+  roundClosed(room: Room): void {
+    this.notifications.push({ method: "roundClosed", pin: room.pin, phase: room.phase });
+  }
+
+  gameFinished(room: Room): void {
+    this.notifications.push({ method: "gameFinished", pin: room.pin, phase: room.phase });
+  }
+}
+
+// HU-8.4: registra qué partidas se guardaron y permite forzar fallos del almacenamiento
+export class RecordingHistory {
+  readonly recorded: { pin: string; endReason: EndReason }[] = [];
+  failuresLeft = 0;
+
+  async recordFinishedGame(room: Room, endReason: EndReason): Promise<void> {
+    if (this.failuresLeft > 0) {
+      this.failuresLeft--;
+      throw new Error("history unavailable");
+    }
+    this.recorded.push({ pin: room.pin, endReason });
   }
 }
 

@@ -1,0 +1,280 @@
+/* Pregunta proyectada y botonera del participante (vista previa y partida) */
+
+/* Pantalla del anfitrión */
+.projection {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.questionText {
+  margin: 0;
+  padding: 1rem 1.25rem;
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  box-shadow: var(--shadow);
+  color: var(--color-text);
+  font-size: clamp(1.25rem, 3vw, 2rem);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.stage {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem;
+  min-height: 8rem;
+}
+
+.media {
+  display: flex;
+  flex: 1;
+  justify-content: center;
+}
+
+.media:empty {
+  display: none;
+}
+
+.image {
+  max-width: 100%;
+  max-height: 16rem;
+  border-radius: var(--radius);
+  object-fit: contain;
+}
+
+.imageMissing {
+  padding: 2rem 1.5rem;
+  border: 2px dashed var(--color-border);
+  border-radius: var(--radius);
+  color: var(--color-text-muted);
+  font-weight: 600;
+}
+
+.answers {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.answer {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 4.5rem;
+  padding: 0.75rem 1rem;
+  border-radius: var(--radius);
+  color: #fff;
+  font-size: clamp(1rem, 2vw, 1.375rem);
+  font-weight: 700;
+  transition: opacity 0.2s;
+}
+
+.dimmed {
+  opacity: 0.4;
+}
+
+.shape {
+  flex-shrink: 0;
+  font-size: 1.5em;
+}
+
+.answerText {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+
+.correctMark {
+  padding: 0.125rem 0.625rem;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.3);
+  font-size: 0.875rem;
+  white-space: nowrap;
+}
+
+/* Gráfico de la revelación (HU-7.1) */
+.chart {
+  display: flex;
+  flex: 2;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: min(100%, 18rem);
+  margin: 0;
+}
+
+.bars {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 0.75rem;
+  height: 12rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.barColumn {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-end;
+  gap: 0.25rem;
+  max-width: 6rem;
+  height: 100%;
+}
+
+.barCount {
+  color: var(--color-text);
+  font-size: 1.25rem;
+  font-weight: 800;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.barTrack {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: flex-end;
+  min-height: 0;
+}
+
+.bar {
+  border-radius: var(--radius) var(--radius) 0 0;
+  transition: height 0.4s ease-out;
+}
+
+.barShape {
+  padding: 0.25rem 0;
+  border-radius: 0 0 var(--radius) var(--radius);
+  color: #fff;
+  text-align: center;
+}
+
+.noAnswer {
+  color: var(--color-text-muted);
+  font-weight: 700;
+  text-align: center;
+}
+
+/* Historial: las opciones ya se detallan debajo, el gráfico solo resume la distribución */
+.compact {
+  flex: none;
+  min-width: 0;
+}
+
+.compact .bars {
+  justify-content: flex-start;
+  gap: 0.5rem;
+  height: 5.5rem;
+}
+
+.compact .barColumn {
+  max-width: 4rem;
+}
+
+.compact .barCount {
+  font-size: 0.9375rem;
+}
+
+.compact .barShape {
+  padding: 0.125rem 0;
+  font-size: 0.75rem;
+}
+
+.compact .noAnswer {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  text-align: left;
+}
+
+/* Temporizador */
+.timer {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  width: 5rem;
+  height: 5rem;
+  border-radius: 50%;
+  background: var(--color-brand);
+  color: #fff;
+}
+
+.timerValue {
+  font-size: 1.75rem;
+  font-weight: 900;
+  line-height: 1;
+}
+
+.timerPaused {
+  font-size: 0.6875rem;
+  font-weight: 600;
+}
+
+/* Celular del participante */
+.phone {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  width: min(100%, 22rem);
+  margin: 0 auto;
+  padding: 1rem;
+  border: 0.5rem solid var(--color-text);
+  border-radius: 2rem;
+  background: var(--color-surface);
+}
+
+.phoneBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  color: var(--color-text);
+  font-weight: 700;
+}
+
+.phoneBar .timer {
+  width: 3.5rem;
+  height: 3.5rem;
+}
+
+.phoneBar .timerValue {
+  font-size: 1.25rem;
+}
+
+.phoneBar .timerPaused {
+  font-size: 0.5625rem;
+}
+
+.pad {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+  aspect-ratio: 3 / 4;
+}
+
+.padButton {
+  border: 0;
+  border-radius: var(--radius);
+  color: #fff;
+  font-size: 3rem;
+}
+
+.padButton:disabled {
+  cursor: default;
+}
+
+@media (max-width: 480px) {
+  .stage {
+    flex-direction: column;
+  }
+
+  .answers {
+    grid-template-columns: 1fr;
+  }
+}
