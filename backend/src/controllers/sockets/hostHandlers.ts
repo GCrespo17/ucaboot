@@ -7,6 +7,8 @@ import { hostClosePayload, hostKickPayload, hostNextPayload, hostStartPayload, h
 import type { GameSocket } from "./socket.js";
 
 export function registerHostHandlers(socket: GameSocket, container: Container): void {
+  const watchedPins = new Set<string>();
+
   socket.on(
     "host:watch",
     handle(container.logger, hostWatchPayload, async ({ pin }) => {
@@ -16,6 +18,8 @@ export function registerHostHandlers(socket: GameSocket, container: Container): 
 
       const room = await container.roomService.getHostRoom(hostId, pin);
       await socket.join(hostRoomName(pin));
+      watchedPins.add(pin);
+      container.gameService.onHostConnected(pin);
       return toHostRoomSnapshot(room, container.clock.now());
     }),
   );
@@ -38,6 +42,8 @@ export function registerHostHandlers(socket: GameSocket, container: Container): 
       if (!hostId) throw new AppError("UNAUTHORIZED");
 
       await container.roomService.closeRoom(hostId, pin);
+      container.gameService.cancelHostAbsence(pin);
+      watchedPins.delete(pin);
       return { closed: true as const };
     }),
   );
@@ -63,4 +69,17 @@ export function registerHostHandlers(socket: GameSocket, container: Container): 
       return toHostRoomSnapshot(room, container.clock.now());
     }),
   );
+
+  socket.on("disconnect", () => {
+    if (!socket.data.hostId || watchedPins.size === 0) return;
+    for (const pin of watchedPins) {
+      void container.gameService.onHostDisconnected(pin).catch((error) => {
+        container.logger.error("failed to handle host disconnect", {
+          pin,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      });
+    }
+    watchedPins.clear();
+  });
 }

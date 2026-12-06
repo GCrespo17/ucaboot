@@ -37,6 +37,10 @@ export class RoomService {
     });
   }
 
+  getActiveHostRoom(hostId: string): Promise<Room | null> {
+    return this.deps.rooms.findOpenByHost(hostId);
+  }
+
   async getHostRoom(hostId: string, pin: string): Promise<Room> {
     const room = await this.deps.rooms.get(pin);
     if (!room || room.phase === "closed") throw new AppError("PIN_NOT_FOUND");

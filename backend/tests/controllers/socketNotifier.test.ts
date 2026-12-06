@@ -191,17 +191,18 @@ describe("SocketNotifier", () => {
             { rank: 2, playerId: "p2", nickname: "Player2", totalScore: 0, correctCount: 0, avgResponseSeconds: null },
           ],
           totalPlayers: 2,
+          endReason: "completed",
         },
       },
       {
         room: "player:p1",
         event: "game:over",
-        payload: { nickname: "Player1", totalScore: 800, finalRank: 1, totalPlayers: 2 },
+        payload: { nickname: "Player1", totalScore: 800, finalRank: 1, totalPlayers: 2, endReason: "completed" },
       },
       {
         room: "player:p2",
         event: "game:over",
-        payload: { nickname: "Player2", totalScore: 0, finalRank: 2, totalPlayers: 2 },
+        payload: { nickname: "Player2", totalScore: 0, finalRank: 2, totalPlayers: 2, endReason: "completed" },
       },
     ]);
   });

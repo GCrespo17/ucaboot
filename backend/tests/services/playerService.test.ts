@@ -159,24 +159,15 @@ describe("PlayerService.join con token", () => {
     expect(outcome.resumed).toBe(false);
   });
 
-  it("debe rechazar con PLAYER_KICKED al reconectar a la misma sala con un token expulsado (HU-5.4 FA2/FA3)", async () => {
+  it("debe permitir unirse como jugador nuevo si envía un token expulsado (HU-5.4 paso 5)", async () => {
     const { service, rooms } = await setup();
     const joined = await service.join({ pin: "123456", nickname: "Ana" });
     await service.kickPlayer("host1", "123456", joined.player.id);
 
-    expect(
-      (await errorOf(service.join({ pin: "123456", nickname: "Ana", token: joined.player.token }))).code,
-    ).toBe("PLAYER_KICKED");
-
-    // Joining without the revoked token is allowed while the lobby is still open
-    const fresh = await service.join({ pin: "123456", nickname: "Ana" });
+    const fresh = await service.join({ pin: "123456", nickname: "Ana", token: joined.player.token });
     expect(fresh.resumed).toBe(false);
-
-    // Joining another room with a kicked token from a different room is allowed
-    await rooms.insertIfAbsent({ ...makeRoom(), pin: "654321" });
-    const other = await service.join({ pin: "654321", nickname: "Ana", token: joined.player.token });
-    expect(other.resumed).toBe(false);
-    expect(other.room.pin).toBe("654321");
+    expect(fresh.player.token).not.toBe(joined.player.token);
+    expect(await rooms.lookupToken(joined.player.token)).toBeNull();
   });
 
   it("debe rechazar con PIN_NOT_FOUND si el token pertenece a esa misma sala cerrada", async () => {
@@ -191,9 +182,12 @@ describe("PlayerService.join con token", () => {
     ).toBe("PIN_NOT_FOUND");
   });
 
-  it("debe ignorar un token expulsado si el PIN se reutilizó en una sala más nueva", async () => {
+  it("debe ignorar un token de sala cerrada si el PIN se reutilizó en una sala más nueva", async () => {
     const { service, rooms } = await setup(withPlayer(makeRoom(), "p1", "Ana"));
-    await service.kickPlayer("host1", "123456", "p1");
+    await rooms.save(
+      { ...withPlayer(makeRoom(), "p1", "Ana"), phase: "closed" },
+      { kind: "closeRoom", tokens: ["token-p1"], reason: "hostClosed" },
+    );
 
     // Simulate a newer room reusing the same PIN after expiration
     await rooms.save({ ...makeRoom(), createdAt: T0 + 60_000 });
@@ -201,6 +195,56 @@ describe("PlayerService.join con token", () => {
     const outcome = await service.join({ pin: "123456", nickname: "Ana", token: "token-p1" });
     expect(outcome.resumed).toBe(false);
     expect(outcome.room.createdAt).toBe(T0 + 60_000);
+  });
+});
+
+describe("PlayerService.resume (HU-10.1)", () => {
+  it("restaura al participante por token en lobby, question, reveal y final", async () => {
+    const { service, rooms } = await setup();
+    const joined = await service.join({ pin: "123456", nickname: "Ana" });
+
+    const inLobby = await service.resume(joined.player.token);
+    expect(inLobby.resumed).toBe(true);
+    expect(inLobby.player.id).toBe(joined.player.id);
+    expect(inLobby.room.phase).toBe("lobby");
+
+    for (const phase of ["question", "reveal", "final"] as const) {
+      const current = await rooms.get("123456");
+      if (!current) throw new Error("expected room");
+      await rooms.save({ ...current, phase });
+      const resumed = await service.resume(joined.player.token);
+      expect(resumed.resumed).toBe(true);
+      expect(resumed.room.phase).toBe(phase);
+    }
+  });
+
+  it("rechaza con PLAYER_KICKED cuando el token fue expulsado (HU-5.4 FA2 / HU-10.1 FA1)", async () => {
+    const { service } = await setup();
+    const joined = await service.join({ pin: "123456", nickname: "Ana" });
+    await service.kickPlayer("host1", "123456", joined.player.id);
+
+    expect((await errorOf(service.resume(joined.player.token))).code).toBe("PLAYER_KICKED");
+  });
+
+  it("rechaza con ROOM_CLOSED y reason cuando la sala cerró (HU-10.1 FA1)", async () => {
+    const { service, rooms } = await setup(withPlayer(makeRoom(), "p1", "Ana"));
+    await rooms.save(
+      { ...withPlayer(makeRoom(), "p1", "Ana"), phase: "closed" },
+      { kind: "closeRoom", tokens: ["token-p1"], reason: "hostAbsent" },
+    );
+
+    const error = await errorOf(service.resume("token-p1"));
+    expect(error.code).toBe("ROOM_CLOSED");
+    expect(error.details).toEqual({ reason: "hostAbsent" });
+  });
+
+  it("rechaza con TOKEN_INVALID si el token no existe o el jugador ya salió (HU-10.1 FA1)", async () => {
+    const { service } = await setup();
+    expect((await errorOf(service.resume("unknown-token"))).code).toBe("TOKEN_INVALID");
+
+    const joined = await service.join({ pin: "123456", nickname: "Ana" });
+    await service.leaveRoom("123456", joined.player.id);
+    expect((await errorOf(service.resume(joined.player.token))).code).toBe("TOKEN_INVALID");
   });
 });
 

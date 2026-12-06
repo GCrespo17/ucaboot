@@ -2,6 +2,7 @@ import type { Room, RoomCloseReason } from "../../src/domain/game/model/room.js"
 import type { EndReason } from "../../src/domain/history/gameRecord.js";
 import type { Clock } from "../../src/domain/ports/Clock.js";
 import type { GameNotifier } from "../../src/domain/ports/GameNotifier.js";
+import type { HostPresence } from "../../src/domain/ports/HostPresence.js";
 import type { IdGenerator } from "../../src/domain/ports/IdGenerator.js";
 import type { Logger } from "../../src/domain/ports/Logger.js";
 import type { Scheduler } from "../../src/domain/ports/Scheduler.js";
@@ -129,6 +130,20 @@ export class RecordingHistory {
       throw new Error("history unavailable");
     }
     this.recorded.push({ pin: room.pin, endReason });
+  }
+}
+
+export class FakeHostPresence implements HostPresence {
+  private readonly connected = new Map<string, boolean>();
+
+  constructor(private readonly defaultConnected = true) {}
+
+  setConnected(pin: string, isConnected: boolean): void {
+    this.connected.set(pin, isConnected);
+  }
+
+  async hasConnectedHost(pin: string): Promise<boolean> {
+    return this.connected.get(pin) ?? this.defaultConnected;
   }
 }
 

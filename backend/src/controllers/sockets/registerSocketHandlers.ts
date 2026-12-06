@@ -7,6 +7,6 @@ export function registerSocketHandlers(io: GameServer, container: Container): vo
   io.on("connection", (socket) => {
     container.logger.info("socket connected", { socketId: socket.id });
     registerHostHandlers(socket, container);
-    registerPlayerHandlers(socket, container);
+    registerPlayerHandlers(socket, container, io);
   });
 }

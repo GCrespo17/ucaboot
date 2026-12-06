@@ -52,5 +52,9 @@ export function advance(
     return { ok: true, room: openQuestion(room, nextIndex, now), advanced: true };
   }
   // currentQuestionIndex is kept on purpose (HU-7.4 FA1)
-  return { ok: true, room: { ...room, phase: "final", finishedAt: now }, advanced: true };
+  return {
+    ok: true,
+    room: { ...room, phase: "final", finishedAt: now, endReason: "completed" },
+    advanced: true,
+  };
 }

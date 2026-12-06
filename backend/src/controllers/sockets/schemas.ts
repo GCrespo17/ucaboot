@@ -23,6 +23,10 @@ export const playerJoinPayload = z.object({
   token: z.string().max(200).optional(),
 });
 
+export const playerResumePayload = z.object({
+  token: z.string().min(1).max(200),
+});
+
 export const playerLeavePayload = z.object({}).optional().default({});
 
 export const playerAnswerPayload = z.object({

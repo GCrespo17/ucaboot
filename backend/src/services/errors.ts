@@ -13,6 +13,8 @@ export type ErrorCode =
   | "PIN_NOT_FOUND"
   | "ALREADY_IN_OTHER_ROOM"
   | "PLAYER_KICKED"
+  | "ROOM_CLOSED"
+  | "TOKEN_INVALID"
   | "NOT_JOINED"
   | "VALIDATION_ERROR"
   | "PAYLOAD_TOO_LARGE"

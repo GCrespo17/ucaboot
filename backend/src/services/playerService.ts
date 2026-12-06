@@ -32,7 +32,25 @@ export class PlayerService {
 
     const resumed = input.token ? await this.resumeWithToken(input.token, input.pin) : null;
     if (resumed) return resumed;
-    return this.joinNewPlayer(input.pin, input.nickname);
+    return this.joinNewPlayer(input.pin, input.nickname, input.token);
+  }
+
+  async resume(token: string): Promise<JoinOutcome> {
+    const lookup = await this.deps.rooms.lookupToken(token);
+    if (!lookup) throw new AppError("TOKEN_INVALID");
+    if (lookup.status === "kicked") throw new AppError("PLAYER_KICKED");
+    if (lookup.status === "roomClosed") {
+      throw new AppError("ROOM_CLOSED", undefined, { reason: lookup.reason });
+    }
+
+    const room = await this.deps.rooms.get(lookup.pin);
+    if (!room || room.createdAt !== lookup.roomCreatedAt || room.phase === "closed") {
+      throw new AppError("TOKEN_INVALID");
+    }
+    const player = room.players.find((candidate) => candidate.id === lookup.playerId);
+    if (!player) throw new AppError("TOKEN_INVALID");
+
+    return { room, player, resumed: true };
   }
 
   kickPlayer(hostId: string, pin: string, playerId: string): Promise<Room> {
@@ -73,10 +91,8 @@ export class PlayerService {
     const lookup = await this.deps.rooms.lookupToken(token);
     if (!lookup) return null;
     if (lookup.status === "kicked") {
-      if (lookup.pin !== pin) return null;
-      const current = await this.deps.rooms.get(pin);
-      if (current && current.createdAt !== lookup.roomCreatedAt) return null;
-      throw new AppError("PLAYER_KICKED");
+      // HU-5.4 step 5: being kicked does not prevent a fresh join while the lobby is still open
+      return null;
     }
     if (lookup.status === "roomClosed") {
       if (lookup.pin !== pin) return null;
@@ -102,7 +118,7 @@ export class PlayerService {
     return outcome;
   }
 
-  private joinNewPlayer(pin: string, nickname: string): Promise<JoinOutcome> {
+  private joinNewPlayer(pin: string, nickname: string, previousToken?: string): Promise<JoinOutcome> {
     return this.deps.lock.run(`pin:${pin}`, async () => {
       const room = await this.deps.rooms.get(pin);
       if (!room || room.phase === "final" || room.phase === "closed") {
@@ -116,8 +132,10 @@ export class PlayerService {
       });
       if (!result.ok) throw new AppError(result.code);
 
-      // Save first, notify after: a rejected or failed join never reaches the host
-      await this.deps.rooms.save(result.room);
+      // Save first, notify after: a rejected or failed join never reaches the host.
+      // If the caller sent a stale/kicked token, remove it atomically when saving the new player.
+      const tokenChange = previousToken ? { kind: "remove" as const, token: previousToken } : undefined;
+      await this.deps.rooms.save(result.room, tokenChange);
       this.deps.notifier.lobbyChanged(result.room);
       return { room: result.room, player: result.player, resumed: false };
     });

@@ -15,7 +15,9 @@ import { InMemoryRoomStateStore } from "./infra/state/inMemoryRoomStateStore.js"
 import { TimeoutScheduler } from "./infra/timer/timeoutScheduler.js";
 import { SystemClock } from "./infra/time/systemClock.js";
 import type { GameNotifier } from "./domain/ports/GameNotifier.js";
+import type { HostPresence } from "./domain/ports/HostPresence.js";
 import type { GameServer } from "./controllers/sockets/socket.js";
+import { SocketHostPresence } from "./controllers/sockets/socketHostPresence.js";
 import { SocketNotifier } from "./controllers/sockets/socketNotifier.js";
 import { JoinAttempts } from "./controllers/sockets/joinAttempts.js";
 import type { HealthCheck } from "./controllers/rest/routes/health.js";
@@ -39,13 +41,23 @@ export function buildContainer(io: GameServer) {
   const quizzes: QuizRepository = quizStore;
   const rooms: RoomStateStore = new InMemoryRoomStateStore();
   const notifier: GameNotifier = new SocketNotifier(io, logger);
+  const hostPresence: HostPresence = new SocketHostPresence(io);
 
   const roomService = new RoomService({ quizzes, rooms, lock, clock, ids, notifier });
   const storage = buildFileStorage();
   const quizService = new QuizService({ catalog: quizStore, clock, rooms, lock, storage, logger });
   const playerService = new PlayerService({ rooms, lock, clock, ids, notifier });
   const gameHistoryService = new GameHistoryService({ history: new DrizzleGameHistory() });
-  const gameService = new GameService({ rooms, lock, clock, scheduler, notifier, history: gameHistoryService, logger });
+  const gameService = new GameService({
+    rooms,
+    lock,
+    clock,
+    scheduler,
+    notifier,
+    hostPresence,
+    history: gameHistoryService,
+    logger,
+  });
 
   // Abuse limits (per backend instance)
   const limits = {

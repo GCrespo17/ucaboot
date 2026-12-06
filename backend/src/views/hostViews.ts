@@ -95,6 +95,7 @@ export function toFinalView(room: Room): FinalView | null {
       avgResponseSeconds: toAvgSeconds(avgResponseMs),
     })),
     totalPlayers: ranked.length,
+    ...(room.endReason ? { endReason: room.endReason } : {}),
   };
 }
 

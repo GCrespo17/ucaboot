@@ -257,3 +257,20 @@ describe("RoomService.closeRoom (HU-4.7)", () => {
     expect((await base.get("123456"))?.phase).toBe("lobby");
   });
 });
+
+describe("RoomService.getActiveHostRoom (HU-10.2)", () => {
+  it("devuelve la sala abierta del anfitrión o null si no tiene ninguna (FA1)", async () => {
+    const { service, rooms } = setup(["111111"]);
+    expect(await service.getActiveHostRoom("host1")).toBeNull();
+
+    await service.createRoom("host1", "demo-quiz");
+    expect((await service.getActiveHostRoom("host1"))?.pin).toBe("111111");
+    expect(await service.getActiveHostRoom("host2")).toBeNull();
+
+    await service.closeRoom("host1", "111111");
+    expect(await service.getActiveHostRoom("host1")).toBeNull();
+
+    await rooms.insertIfAbsent({ ...makeLobby(1), pin: "222222", phase: "final" });
+    expect(await service.getActiveHostRoom("host1")).toBeNull();
+  });
+});

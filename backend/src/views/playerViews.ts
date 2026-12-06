@@ -67,7 +67,11 @@ export function toPlayerRoundResults(room: Room): Array<{ playerId: string; resu
   return results;
 }
 
-function buildPlayerFinalResult(playerId: string, ranked: RankedPlayer[]): PlayerFinalResult | null {
+function buildPlayerFinalResult(
+  room: Room,
+  playerId: string,
+  ranked: RankedPlayer[],
+): PlayerFinalResult | null {
   const entry = ranked.find((candidate) => candidate.playerId === playerId);
   if (!entry) return null;
   return {
@@ -75,12 +79,13 @@ function buildPlayerFinalResult(playerId: string, ranked: RankedPlayer[]): Playe
     totalScore: entry.totalScore,
     finalRank: entry.rank,
     totalPlayers: ranked.length,
+    ...(room.endReason ? { endReason: room.endReason } : {}),
   };
 }
 
 export function toPlayerFinalResult(room: Room, playerId: string): PlayerFinalResult | null {
   if (room.phase !== "final") return null;
-  return buildPlayerFinalResult(playerId, standings(room));
+  return buildPlayerFinalResult(room, playerId, standings(room));
 }
 
 export function toPlayerFinalResults(room: Room): Array<{ playerId: string; result: PlayerFinalResult }> {
@@ -88,7 +93,7 @@ export function toPlayerFinalResults(room: Room): Array<{ playerId: string; resu
   const ranked = standings(room);
   const results: Array<{ playerId: string; result: PlayerFinalResult }> = [];
   for (const playerId of room.rosterIds ?? []) {
-    const result = buildPlayerFinalResult(playerId, ranked);
+    const result = buildPlayerFinalResult(room, playerId, ranked);
     if (result) results.push({ playerId, result });
   }
   return results;
