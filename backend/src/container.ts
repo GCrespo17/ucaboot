@@ -38,9 +38,9 @@ export function buildContainer(io: GameServer) {
   const quizStore = new DrizzleQuizRepository();
   const quizzes: QuizRepository = quizStore;
   const rooms: RoomStateStore = new InMemoryRoomStateStore();
-  const notifier: GameNotifier = new SocketNotifier(io);
+  const notifier: GameNotifier = new SocketNotifier(io, logger);
 
-  const roomService = new RoomService({ quizzes, rooms, lock, clock, ids });
+  const roomService = new RoomService({ quizzes, rooms, lock, clock, ids, notifier });
   const storage = buildFileStorage();
   const quizService = new QuizService({ catalog: quizStore, clock, rooms, lock, storage, logger });
   const playerService = new PlayerService({ rooms, lock, clock, ids, notifier });

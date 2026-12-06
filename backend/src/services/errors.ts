@@ -12,6 +12,7 @@ export type ErrorCode =
   | "PIN_INVALID"
   | "PIN_NOT_FOUND"
   | "ALREADY_IN_OTHER_ROOM"
+  | "PLAYER_KICKED"
   | "NOT_JOINED"
   | "VALIDATION_ERROR"
   | "PAYLOAD_TOO_LARGE"
