@@ -24,21 +24,37 @@ const ERROR_TRANSLATIONS: Record<string, string> = {
   ROOM_CLOSED: 'La sala ya ha sido cerrada.',
 };
 
-function parseBackendError(error: any): string { 
-  if (!error) return 'El PIN ingresado no existe o la sala ya cerró.'; 
-  
-  const code = typeof error === 'object' ? error.code : error; 
-  const message = typeof error === 'object' ? error.message : undefined; 
-  
-  if (code && ERROR_TRANSLATIONS[code]) { 
-    return ERROR_TRANSLATIONS[code]; 
-  } 
-  if (message && message !== code) { 
-    return message; 
-  } 
-  
-  return 'El PIN ingresado no existe o la sala ya cerró.'; 
+interface BackendError {
+  code?: string;
+  message?: string;
 }
+
+function parseBackendError(error: unknown): string {
+  const defaultMsg = 'El PIN ingresado no existe o la sala ya cerró.';
+  if (!error) return defaultMsg;
+
+  let code: string | undefined;
+  let message: string | undefined;
+
+  if (typeof error === 'object') {
+    const errObj = error as BackendError;
+    code = typeof errObj.code === 'string' ? errObj.code : undefined;
+    message = typeof errObj.message === 'string' ? errObj.message : undefined;
+  } else if (typeof error === 'string') {
+    code = error;
+  }
+
+  if (code && code in ERROR_TRANSLATIONS) {
+    return ERROR_TRANSLATIONS[code as keyof typeof ERROR_TRANSLATIONS];
+  }
+
+  if (message && message !== code) {
+    return message;
+  }
+
+  return defaultMsg;
+}
+
 
 
 
@@ -92,7 +108,7 @@ export const emitJoinRoom = (pin: string, nickname: string, onError?: (errorMsg:
   socket.emit(
     'player:join', 
     { pin, nickname },
-  (response?: { ok?: boolean; error?: any }) => {
+  (response?: { ok?: boolean; error?: unknown }) => {
     if (response && response.ok !== false) {
       useParticipantStore.getState().dispatch({ 
         type: 'JOIN_ROOM', 

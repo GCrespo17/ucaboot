@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { pinFromSearch } from '../../model/rooms/joinUrl';
 import { emitJoinRoom } from '../../model/realtime/socket';
 import  UcabootLogo  from "../../assets/Ucaboot.svg"; 
 import styles from './JoinScreen.module.css';
@@ -7,16 +8,14 @@ import styles from './JoinScreen.module.css';
 export const JoinScreen: React.FC = () => { 
     
     const [searchParams] = useSearchParams();
-    const [pin, setPin] = useState('');
+    const [pin, setPin] = useState(() => { 
+      const pinParam = searchParams.get('pin'); 
+      if (pinParam) return pinParam; 
+      return pinFromSearch(window.location.search) || ''; 
+    });
     const [nickname, setNickname] = useState(''); 
     const [error, setError] = useState<string | null>(null);
 
-    useEffect(() => { 
-      const pinParam = searchParams.get('pin'); 
-      if (pinParam) { 
-        setPin(pinParam); 
-      } 
-    }, [searchParams]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
