@@ -72,7 +72,7 @@ export const ParticipantContainer: React.FC = () => {
       }); 
       
       if (import.meta.env.DEV) { 
-        (window as any).useParticipantStore = useParticipantStore; 
+        (window as unknown as { useParticipantStore: typeof useParticipantStore }).useParticipantStore = useParticipantStore;
       } 
       
       return () => { 
