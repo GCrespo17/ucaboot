@@ -1,9 +1,9 @@
 import { optionCounts } from "../game/roundSummary.js";
-import type { Room } from "../game/model/room.js";
+import type { EndReason, Room } from "../game/model/room.js";
 import { standings } from "../game/standings.js";
 import type { PlayableQuestion } from "../quiz/playableQuiz.js";
 
-export type EndReason = "completed" | "hostAbsent";
+export type { EndReason };
 
 export interface RecordedOption {
   text: string;

@@ -1,10 +1,11 @@
 import { submitAnswer } from "../domain/game/answering.js";
 import { advance, closeQuestion, startGame } from "../domain/game/gameFlow.js";
-import type { Room } from "../domain/game/model/room.js";
+import { HOST_ABSENCE_TIMEOUT_MS, handleHostAbsence } from "../domain/game/hostAbsence.js";
+import type { EndReason, Room } from "../domain/game/model/room.js";
 import { currentRound } from "../domain/game/roomSelectors.js";
-import type { EndReason } from "../domain/history/gameRecord.js";
 import type { Clock } from "../domain/ports/Clock.js";
 import type { GameNotifier } from "../domain/ports/GameNotifier.js";
+import type { HostPresence } from "../domain/ports/HostPresence.js";
 import type { Logger } from "../domain/ports/Logger.js";
 import type { RoomLock } from "../domain/ports/RoomLock.js";
 import type { RoomStateStore } from "../domain/ports/RoomStateStore.js";
@@ -22,13 +23,18 @@ interface GameServiceDeps {
   clock: Clock;
   scheduler: Scheduler;
   notifier: GameNotifier;
+  hostPresence: HostPresence;
   history: FinishedGameRecorder;
   logger: Logger;
 }
 
 const roundTimerKey = (pin: string) => `round:${pin}`;
+const hostAbsenceKey = (pin: string) => `hostAbsence:${pin}`;
 
 export class GameService {
+  // Tracks rooms that reached "final" but failed to persist game history (HU-8.4 FA1 / HU-10.2 FA3)
+  private readonly pendingHistoryPins = new Set<string>();
+
   constructor(private readonly deps: GameServiceDeps) {}
 
   // Shares the pin:<pin> lock with PlayerService.joinNewPlayer so races at start are serialized (HU-4.6 FA2)
@@ -48,6 +54,7 @@ export class GameService {
 
       // Save first; only schedule and notify once the new state is persisted (HU-4.6 FA5)
       await this.deps.rooms.save(result.room);
+      this.deps.scheduler.cancel(hostAbsenceKey(pin));
       this.scheduleQuestionClose(result.room);
       this.deps.notifier.questionOpened(result.room, now);
       return result.room;
@@ -80,7 +87,12 @@ export class GameService {
       if (result.allAnswered) this.deps.scheduler.cancel(roundTimerKey(input.pin));
       // Emit with result.room (still in "question" phase) because toAnswerCountUpdate returns null in "reveal"
       this.deps.notifier.answerCountChanged(result.room);
-      if (result.allAnswered) this.deps.notifier.roundClosed(roomToSave);
+      if (result.allAnswered) {
+        this.deps.notifier.roundClosed(roomToSave);
+        if (!(await this.deps.hostPresence.hasConnectedHost(input.pin))) {
+          this.scheduleHostAbsence(input.pin);
+        }
+      }
       return { questionIndex: input.questionIndex, optionId: input.optionId };
     });
   }
@@ -103,28 +115,91 @@ export class GameService {
 
       // Save first so a failure leaves the reveal intact without losing scores (HU-7.4 FA5)
       await this.deps.rooms.save(result.room);
+      this.deps.scheduler.cancel(hostAbsenceKey(pin));
       if (result.room.phase === "question") {
         this.scheduleQuestionClose(result.room);
         this.deps.notifier.questionOpened(result.room, now);
       } else if (result.room.phase === "final") {
         this.deps.notifier.gameFinished(result.room);
         // HU-8.4: the finished game is stored once the room reached the final screen
-        await this.recordFinished(result.room);
+        await this.recordFinished(result.room, "completed");
       }
       return result.room;
     });
   }
 
+  onHostConnected(pin: string): void {
+    this.cancelHostAbsence(pin);
+  }
+
+  cancelHostAbsence(pin: string): void {
+    this.deps.scheduler.cancel(hostAbsenceKey(pin));
+  }
+
+  onHostDisconnected(pin: string): Promise<void> {
+    return this.deps.lock.run(`pin:${pin}`, async () => {
+      if (await this.deps.hostPresence.hasConnectedHost(pin)) return;
+      const room = await this.deps.rooms.get(pin);
+      if (!room) return;
+      if (
+        room.phase === "lobby" ||
+        room.phase === "reveal" ||
+        (room.phase === "final" && this.pendingHistoryPins.has(pin))
+      ) {
+        this.scheduleHostAbsence(pin);
+      }
+    });
+  }
+
   // HU-8.4 FA1: a store failure never blocks the final screen; the insert is idempotent, so a retry is safe.
-  private async recordFinished(room: Room): Promise<void> {
+  private async recordFinished(room: Room, endReason: EndReason = "completed"): Promise<void> {
     try {
-      await this.deps.history.recordFinishedGame(room, "completed");
+      await this.deps.history.recordFinishedGame(room, endReason);
+      this.pendingHistoryPins.delete(room.pin);
     } catch (error) {
+      this.pendingHistoryPins.add(room.pin);
       this.deps.logger.error("finished game was not stored", {
         pin: room.pin,
         reason: error instanceof Error ? error.message : String(error),
       });
     }
+  }
+
+  private scheduleHostAbsence(pin: string): void {
+    const dueAt = this.deps.clock.now() + HOST_ABSENCE_TIMEOUT_MS;
+    this.deps.scheduler.schedule(hostAbsenceKey(pin), dueAt, () => this.closeForHostAbsence(pin));
+  }
+
+  private closeForHostAbsence(pin: string): Promise<void> {
+    return this.deps.lock.run(`pin:${pin}`, async () => {
+      // If a host socket reconnected before the lock was acquired, abort the absence close (HU-10.2 FA4)
+      if (await this.deps.hostPresence.hasConnectedHost(pin)) return;
+      const room = await this.deps.rooms.get(pin);
+      if (!room) return;
+
+      // HU-10.2 FA3: retry storing a final game whose history write failed before the host left
+      if (room.phase === "final" && this.pendingHistoryPins.has(pin)) {
+        await this.recordFinished(room, room.endReason ?? "completed");
+        return;
+      }
+
+      const outcome = handleHostAbsence(room, this.deps.clock.now());
+      if (outcome.action === "noop") return;
+
+      if (outcome.action === "closeLobby") {
+        await this.deps.rooms.save(outcome.room, {
+          kind: "closeRoom",
+          tokens: room.players.map((player) => player.token),
+          reason: "hostAbsent",
+        });
+        this.deps.notifier.roomClosed(pin, "hostAbsent");
+        return;
+      }
+
+      await this.deps.rooms.save(outcome.room);
+      this.deps.notifier.gameFinished(outcome.room);
+      await this.recordFinished(outcome.room, "hostAbsent");
+    });
   }
 
   private scheduleQuestionClose(room: Room): void {
@@ -153,6 +228,9 @@ export class GameService {
       if (!closed) return;
       await this.deps.rooms.save(closedRoom);
       this.deps.notifier.roundClosed(closedRoom);
+      if (!(await this.deps.hostPresence.hasConnectedHost(pin))) {
+        this.scheduleHostAbsence(pin);
+      }
     });
   }
 }

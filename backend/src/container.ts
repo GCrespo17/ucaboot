@@ -10,12 +10,16 @@ import { ConsoleLogger } from "./infra/logging/consoleLogger.js";
 import { buildFileStorage } from "./infra/storage/buildStorage.js";
 import { DrizzleGameHistory } from "./infra/repositories/drizzleGameHistory.js";
 import { DrizzleQuizRepository } from "./infra/repositories/drizzleQuizRepository.js";
-import { InMemoryRoomLock } from "./infra/state/inMemoryRoomLock.js";
-import { InMemoryRoomStateStore } from "./infra/state/inMemoryRoomStateStore.js";
+import type { RedisClient } from "./infra/redis/client.js";
+import { makeRedisHealthCheck } from "./infra/redis/health.js";
+import { RedisRoomLock } from "./infra/state/redisRoomLock.js";
+import { RedisRoomStateStore } from "./infra/state/redisRoomStateStore.js";
 import { TimeoutScheduler } from "./infra/timer/timeoutScheduler.js";
 import { SystemClock } from "./infra/time/systemClock.js";
 import type { GameNotifier } from "./domain/ports/GameNotifier.js";
+import type { HostPresence } from "./domain/ports/HostPresence.js";
 import type { GameServer } from "./controllers/sockets/socket.js";
+import { SocketHostPresence } from "./controllers/sockets/socketHostPresence.js";
 import { SocketNotifier } from "./controllers/sockets/socketNotifier.js";
 import { JoinAttempts } from "./controllers/sockets/joinAttempts.js";
 import type { HealthCheck } from "./controllers/rest/routes/health.js";
@@ -29,23 +33,32 @@ import { RoomService } from "./services/roomService.js";
 
 // Composition root: the only file that knows the concrete adapters.
 // The remaining services are wired here as later steps add them.
-export function buildContainer(io: GameServer) {
+export function buildContainer(io: GameServer, redis: RedisClient, logger: Logger = new ConsoleLogger()) {
   const clock: Clock = new SystemClock();
-  const logger: Logger = new ConsoleLogger();
   const ids: IdGenerator = new CryptoIdGenerator();
-  const lock: RoomLock = new InMemoryRoomLock();
+  const lock: RoomLock = new RedisRoomLock(redis, { logger });
   const scheduler: Scheduler = new TimeoutScheduler({ clock, logger });
   const quizStore = new DrizzleQuizRepository();
   const quizzes: QuizRepository = quizStore;
-  const rooms: RoomStateStore = new InMemoryRoomStateStore();
-  const notifier: GameNotifier = new SocketNotifier(io);
+  const rooms: RoomStateStore = new RedisRoomStateStore(redis);
+  const notifier: GameNotifier = new SocketNotifier(io, logger);
+  const hostPresence: HostPresence = new SocketHostPresence(io);
 
-  const roomService = new RoomService({ quizzes, rooms, lock, clock, ids });
+  const roomService = new RoomService({ quizzes, rooms, lock, clock, ids, notifier });
   const storage = buildFileStorage();
   const quizService = new QuizService({ catalog: quizStore, clock, rooms, lock, storage, logger });
   const playerService = new PlayerService({ rooms, lock, clock, ids, notifier });
   const gameHistoryService = new GameHistoryService({ history: new DrizzleGameHistory() });
-  const gameService = new GameService({ rooms, lock, clock, scheduler, notifier, history: gameHistoryService, logger });
+  const gameService = new GameService({
+    rooms,
+    lock,
+    clock,
+    scheduler,
+    notifier,
+    hostPresence,
+    history: gameHistoryService,
+    logger,
+  });
 
   // Abuse limits (per backend instance)
   const limits = {
@@ -57,7 +70,10 @@ export function buildContainer(io: GameServer) {
   // Failed PIN lookups per client IP: 30 every 10 min makes guessing one of 10^6 PINs impractical
   const joinAttempts = new JoinAttempts(new FixedWindowLimiter({ limit: 30, windowMs: 10 * 60_000, clock }));
 
-  const healthChecks: Record<string, HealthCheck> = { database: pingDatabase };
+  const healthChecks: Record<string, HealthCheck> = {
+    database: pingDatabase,
+    redis: makeRedisHealthCheck(redis),
+  };
 
   return {
     clock,

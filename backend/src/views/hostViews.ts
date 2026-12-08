@@ -55,6 +55,9 @@ export function toRevealView(room: Room): RevealView | null {
 
   const rosterSize = room.rosterIds?.length ?? 0;
   const { counts, noAnswer } = optionCounts(round, question, rosterSize);
+  const leaderboard = standings(room)
+    .slice(0, 5)
+    .map(({ rank, playerId, nickname, totalScore }) => ({ rank, playerId, nickname, totalScore }));
 
   return {
     questionIndex: round.questionIndex,
@@ -75,6 +78,7 @@ export function toRevealView(room: Room): RevealView | null {
     noAnswerCount: noAnswer,
     rosterSize,
     isLastQuestion: round.questionIndex === room.quiz.questions.length - 1,
+    leaderboard,
   };
 }
 
@@ -91,6 +95,7 @@ export function toFinalView(room: Room): FinalView | null {
       avgResponseSeconds: toAvgSeconds(avgResponseMs),
     })),
     totalPlayers: ranked.length,
+    ...(room.endReason ? { endReason: room.endReason } : {}),
   };
 }
 

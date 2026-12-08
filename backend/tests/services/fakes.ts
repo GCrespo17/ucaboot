@@ -1,7 +1,8 @@
-import type { Room } from "../../src/domain/game/model/room.js";
+import type { Room, RoomCloseReason } from "../../src/domain/game/model/room.js";
 import type { EndReason } from "../../src/domain/history/gameRecord.js";
 import type { Clock } from "../../src/domain/ports/Clock.js";
 import type { GameNotifier } from "../../src/domain/ports/GameNotifier.js";
+import type { HostPresence } from "../../src/domain/ports/HostPresence.js";
 import type { IdGenerator } from "../../src/domain/ports/IdGenerator.js";
 import type { Logger } from "../../src/domain/ports/Logger.js";
 import type { Scheduler } from "../../src/domain/ports/Scheduler.js";
@@ -80,8 +81,10 @@ export class SequenceIdGenerator implements IdGenerator {
 export interface Notification {
   method: keyof GameNotifier;
   pin: string;
-  phase: Room["phase"];
+  phase?: Room["phase"];
   now?: number;
+  playerId?: string;
+  reason?: RoomCloseReason;
 }
 
 export class RecordingNotifier implements GameNotifier {
@@ -106,6 +109,14 @@ export class RecordingNotifier implements GameNotifier {
   gameFinished(room: Room): void {
     this.notifications.push({ method: "gameFinished", pin: room.pin, phase: room.phase });
   }
+
+  playerKicked(pin: string, playerId: string): void {
+    this.notifications.push({ method: "playerKicked", pin, playerId });
+  }
+
+  roomClosed(pin: string, reason: RoomCloseReason): void {
+    this.notifications.push({ method: "roomClosed", pin, reason });
+  }
 }
 
 // HU-8.4: registra qué partidas se guardaron y permite forzar fallos del almacenamiento
@@ -119,6 +130,20 @@ export class RecordingHistory {
       throw new Error("history unavailable");
     }
     this.recorded.push({ pin: room.pin, endReason });
+  }
+}
+
+export class FakeHostPresence implements HostPresence {
+  private readonly connected = new Map<string, boolean>();
+
+  constructor(private readonly defaultConnected = true) {}
+
+  setConnected(pin: string, isConnected: boolean): void {
+    this.connected.set(pin, isConnected);
+  }
+
+  async hasConnectedHost(pin: string): Promise<boolean> {
+    return this.connected.get(pin) ?? this.defaultConnected;
   }
 }
 

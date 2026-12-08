@@ -1,4 +1,4 @@
-import type { Room } from "../game/model/room.js";
+import type { Room, RoomCloseReason } from "../game/model/room.js";
 
 // Grows with each branch: later steps add the round and results notifications
 export interface GameNotifier {
@@ -7,4 +7,6 @@ export interface GameNotifier {
   answerCountChanged(room: Room): void;
   roundClosed(room: Room): void;
   gameFinished(room: Room): void;
+  playerKicked(pin: string, playerId: string): void;
+  roomClosed(pin: string, reason: RoomCloseReason): void;
 }

@@ -2,8 +2,11 @@ import type { PlayableQuiz } from "../../quiz/playableQuiz.js";
 import type { Player } from "./player.js";
 import type { Round } from "./round.js";
 
-// "closed" is reserved for the second cut
 export type RoomPhase = "lobby" | "question" | "reveal" | "final" | "closed";
+
+export type RoomCloseReason = "hostClosed" | "hostAbsent";
+
+export type EndReason = "completed" | "hostAbsent";
 
 export interface Room {
   pin: string;
@@ -21,4 +24,6 @@ export interface Room {
   // rounds[i] exists if question i was shown
   rounds: Round[];
   finishedAt: number | null;
+  // Present when the game ended due to host absence (or completed)
+  endReason?: EndReason;
 }

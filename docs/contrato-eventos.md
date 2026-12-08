@@ -56,14 +56,30 @@ Requiere `Authorization: Bearer <token de Supabase>`.
 
 Cuerpo de error REST: `{ "error": "<código>", "message": "...", ...extra }`.
 
+### `GET /api/rooms/active` (HU-10.2)
+
+Requiere `Authorization: Bearer <token de Supabase>`. Detecta si la cuenta del anfitrión tiene una sala abierta (`lobby`, `question` o `reveal`).
+
+```jsonc
+// 200: hay sala abierta
+{ "room": HostRoomSnapshot }
+
+// 200: no hay sala abierta (FA1)
+{ "room": null }
+```
+
 ## 3. Eventos del cliente al servidor
 
 | Evento | Quién | Payload | `data` del *ack* | HU |
 | --- | --- | --- | --- | --- |
 | `host:watch` | Anfitrión | `{ pin }` | `HostRoomSnapshot` | 4.2, 4.4 FA3, 6.1 FA2, 7.1 FA3 |
+| `host:kick` | Anfitrión | `{ pin, playerId }` | `HostRoomSnapshot` | 4.5 |
+| `host:close` | Anfitrión | `{ pin }` | `{ closed: true }` | 4.7 |
 | `host:start` | Anfitrión | `{ pin }` | `HostRoomSnapshot` | 4.6 |
 | `host:next` | Anfitrión | `{ pin, questionIndex }` (índice de la revelación que se cierra) | `HostRoomSnapshot` | 7.4 |
 | `player:join` | Participante | `{ pin, nickname, token? }` | `{ token, playerId, nickname, room: PlayerRoomSnapshot }` | 5.1, 5.2 |
+| `player:resume` | Participante | `{ token }` | `{ token, playerId, nickname, room: PlayerRoomSnapshot }` | 10.1 |
+| `player:leave` | Participante | `{}` | `{ left: true }` | 5.3 |
 | `player:answer` | Participante | `{ questionIndex, optionId }` | `{ questionIndex, optionId }` | 6.2 |
 
 Notas:
@@ -74,6 +90,12 @@ Notas:
 - Si el token pertenece a otra sala **ya comenzada**, el *ack* devuelve esa sala (su `room.pin` difiere del escrito) y el frontend redirige.
 - `player:answer` usa la sala del socket (fijada en `player:join`); no lleva PIN. `questionIndex` evita que una pulsación vieja caiga en otra pregunta.
 - `host:start` y `host:next` son idempotentes: si la sala ya comenzó, o ya no está en la revelación de `questionIndex`, responden `ok: true` con el estado vigente y no hacen nada más.
+- `host:kick` y `host:close` solo aplican en fase `lobby`; si la partida ya comenzó responden `GAME_ALREADY_STARTED`. `host:kick` es idempotente si el participante ya no está en el lobby y `host:close` es idempotente si la sala ya estaba cerrada.
+- `player:leave` usa la sala y el participante de `socket.data.player`, nunca el payload. Solo aplica en fase `lobby` (si ya comenzó responde `GAME_ALREADY_STARTED`). Si el socket ya no está unido o la sala cerró, responde `{ left: true }` de forma idempotente.
+- Al recibir `player:kicked` o un error `PLAYER_KICKED` en `player:resume`, el cliente debe descartar el `token` guardado antes de intentar una nueva unión a esa sala (HU-5.4).
+- `player:resume` reconecta usando solo el `token` guardado (HU-10.1). Responde `PLAYER_KICKED` si fue expulsado, `ROOM_CLOSED` (con `details: { reason }`) si la sala se cerró, o `TOKEN_INVALID` si el token ya no existe.
+- Al aceptar `player:join` o `player:resume`, cualquier socket previo del mismo participante se desvincula de las salas para mantener una sola sesión activa (HU-10.1 FA4).
+- Si `player:join` recibe un `token` de una expulsión en esa misma sala, permite unirse como participante nuevo (HU-5.4 paso 5).
 
 ## 4. Eventos del servidor al cliente
 
@@ -87,8 +109,8 @@ Notas:
 | `round:result` | `player:<playerId>` | `PlayerRoundResult` | 7.2 |
 | `game:finished` | `pin:<pin>:host` | `FinalView` | 7.4 FA1 |
 | `game:over` | `player:<playerId>` | `PlayerFinalResult` | 8.3 |
-| `room:closed` | `pin:<pin>:players` | `{ reason: 'hostClosed' \| 'hostAbsent' }` | **Corte 2** (4.7, 10.2). Nombre reservado |
-| `player:kicked` | `player:<playerId>` | `{}` | **Corte 2** (4.5, 5.4). Nombre reservado |
+| `room:closed` | `pin:<pin>:players`, `pin:<pin>:host` | `{ reason: 'hostClosed' \| 'hostAbsent' }` | 4.7, 10.2 |
+| `player:kicked` | `player:<playerId>` | `{}` | 4.5, 5.4 |
 
 No hay `game:started`: `question:opened` de la primera pregunta es la señal de que la partida comenzó.
 
@@ -124,6 +146,13 @@ interface PlayerQuestionView {     // sin textos ni correctas
   answered: boolean;              // true si ya tiene respuesta aceptada (recarga)
 }
 
+interface PartialStanding {
+  rank: number;
+  playerId: string;
+  nickname: string;
+  totalScore: number;
+}
+
 interface RevealView {
   questionIndex: number;
   totalQuestions: number;
@@ -133,6 +162,7 @@ interface RevealView {
   noAnswerCount: number;          // sum(count) + noAnswerCount === rosterSize
   rosterSize: number;
   isLastQuestion: boolean;
+  leaderboard: PartialStanding[]; // máximo 5 personas, siguiendo la regla de desempate del índice (HU-7.3)
 }
 
 interface PlayerRoundResult {
@@ -153,9 +183,19 @@ interface Standing {
   avgResponseSeconds: number | null; // un decimal; null si no tuvo respuestas aceptadas (HU-8.2 FA1)
 }
 
-interface FinalView { standings: Standing[]; totalPlayers: number }
+interface FinalView {
+  standings: Standing[];
+  totalPlayers: number;
+  endReason?: "completed" | "hostAbsent";
+}
 
-interface PlayerFinalResult { nickname: string; totalScore: number; finalRank: number; totalPlayers: number }
+interface PlayerFinalResult {
+  nickname: string;
+  totalScore: number;
+  finalRank: number;
+  totalPlayers: number;
+  endReason?: "completed" | "hostAbsent";
+}
 
 interface HostRoomSnapshot {
   pin: string;
@@ -193,7 +233,10 @@ interface PlayerRoomSnapshot {
 | `PIN_UNAVAILABLE` | REST | 4.1 FA4 |
 | `PIN_INVALID` | `player:join` sin 6 dígitos | 5.1 FA7 |
 | `PIN_NOT_FOUND` | Sala inexistente, cerrada o terminada; también `host:watch` | 5.1 FA1, FA3; 4.2 FA2 |
-| `GAME_ALREADY_STARTED` | `player:join` a sala ya comenzada | 5.1 FA2 |
+| `GAME_ALREADY_STARTED` | `player:join`, `player:leave`, `host:kick` o `host:close` sobre una sala ya comenzada | 5.1 FA2; 4.5 FA3; 4.7 FA2; 5.3 FA1 |
+| `PLAYER_KICKED` | `player:resume` con el token de un participante expulsado | 5.4 FA2, FA3; 10.1 FA1 |
+| `ROOM_CLOSED` | `player:resume` cuando la sala cerró. Incluye `reason` (`hostClosed` \| `hostAbsent`) | 10.1 FA1 |
+| `TOKEN_INVALID` | `player:resume` con token inexistente o descartado al salir | 10.1 FA1 |
 | `NICKNAME_INVALID` | Apodo vacío o fuera de 2–20 caracteres visibles | 5.1 FA4 |
 | `NICKNAME_TAKEN` | Duplicado sin distinguir mayúsculas | 5.1 FA5 |
 | `ROOM_FULL` | Cupo alcanzado | 5.1 FA6 |

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { PIN_PATTERN } from "../../src/domain/game/pin.js";
+import type { RoomStateStore } from "../../src/domain/ports/RoomStateStore.js";
 import { InMemoryQuizRepository } from "../../src/infra/repositories/inMemoryQuizRepository.js";
 import { seedQuizzes } from "../../src/infra/repositories/seedQuizzes.js";
 import { InMemoryRoomLock } from "../../src/infra/state/inMemoryRoomLock.js";
@@ -8,10 +9,11 @@ import { AppError } from "../../src/services/errors.js";
 import { RoomService } from "../../src/services/roomService.js";
 import { toHostRoomSnapshot } from "../../src/views/hostViews.js";
 import { T0, makeLobby, makeQuiz, makeStartedRoom } from "../domain/fixtures.js";
-import { FakeClock, SequenceIdGenerator } from "./fakes.js";
+import { FakeClock, RecordingNotifier, SequenceIdGenerator } from "./fakes.js";
 
-function setup(pins?: readonly string[]) {
-  const rooms = new InMemoryRoomStateStore();
+function setup(pins?: readonly string[], store?: RoomStateStore) {
+  const rooms = store ?? new InMemoryRoomStateStore();
+  const notifier = new RecordingNotifier();
   const service = new RoomService({
     quizzes: new InMemoryQuizRepository([
       ...seedQuizzes,
@@ -21,8 +23,9 @@ function setup(pins?: readonly string[]) {
     lock: new InMemoryRoomLock(),
     clock: new FakeClock(T0),
     ids: new SequenceIdGenerator(pins),
+    notifier,
   });
-  return { service, rooms };
+  return { service, rooms, notifier };
 }
 
 async function errorCodeOf(promise: Promise<unknown>): Promise<string> {
@@ -183,5 +186,91 @@ describe("toHostRoomSnapshot", () => {
 
   it("debe conservar los ceros a la izquierda del PIN", () => {
     expect(toHostRoomSnapshot({ ...makeLobby(0), pin: "004213" }, T0).pin).toBe("004213");
+  });
+});
+
+describe("RoomService.closeRoom (HU-4.7)", () => {
+  it("cierra la sala en lobby, marca tokens como cerrados, notifica y libera al anfitrión", async () => {
+    const { service, rooms, notifier } = setup(["111111", "222222"]);
+    await rooms.insertIfAbsent({ ...makeLobby(2), pin: "111111" });
+
+    await service.closeRoom("host1", "111111");
+
+    expect((await rooms.get("111111"))?.phase).toBe("closed");
+    expect(await rooms.findOpenByHost("host1")).toBeNull();
+    expect(await rooms.lookupToken("token-p1")).toEqual({
+      status: "roomClosed",
+      pin: "111111",
+      roomCreatedAt: T0,
+      reason: "hostClosed",
+    });
+    expect(await rooms.lookupToken("token-p2")).toEqual({
+      status: "roomClosed",
+      pin: "111111",
+      roomCreatedAt: T0,
+      reason: "hostClosed",
+    });
+    expect(notifier.notifications).toEqual([{ method: "roomClosed", pin: "111111", reason: "hostClosed" }]);
+  });
+
+  it("rechaza cerrar una sala inexistente o de otro anfitrión", async () => {
+    const { service, rooms } = setup();
+    await rooms.insertIfAbsent(makeLobby(1));
+
+    expect(await errorCodeOf(service.closeRoom("host1", "999999"))).toBe("PIN_NOT_FOUND");
+    expect(await errorCodeOf(service.closeRoom("host2", "123456"))).toBe("NOT_ROOM_HOST");
+  });
+
+  it("rechaza cerrar cuando la partida ya comenzó (FA2)", async () => {
+    const { service, rooms, notifier } = setup();
+    await rooms.insertIfAbsent(makeStartedRoom(2));
+
+    expect(await errorCodeOf(service.closeRoom("host1", "123456"))).toBe("GAME_ALREADY_STARTED");
+    expect(notifier.notifications).toEqual([]);
+  });
+
+  it("es idempotente si la sala ya estaba cerrada (FA3)", async () => {
+    const { service, rooms, notifier } = setup();
+    await rooms.insertIfAbsent({ ...makeLobby(1), phase: "closed" });
+
+    await service.closeRoom("host1", "123456");
+
+    expect(notifier.notifications).toEqual([]);
+  });
+
+  it("no notifica si falla al guardar la sala (FA4)", async () => {
+    const base = new InMemoryRoomStateStore();
+    await base.insertIfAbsent(makeLobby(1));
+    const failingStore: RoomStateStore = {
+      get: (pin) => base.get(pin),
+      insertIfAbsent: (room) => base.insertIfAbsent(room),
+      save: async () => {
+        throw new Error("storage down");
+      },
+      findOpenByHost: (hostId) => base.findOpenByHost(hostId),
+      lookupToken: (token) => base.lookupToken(token),
+    };
+    const { service, notifier } = setup(undefined, failingStore);
+
+    await expect(service.closeRoom("host1", "123456")).rejects.toThrow("storage down");
+    expect(notifier.notifications).toEqual([]);
+    expect((await base.get("123456"))?.phase).toBe("lobby");
+  });
+});
+
+describe("RoomService.getActiveHostRoom (HU-10.2)", () => {
+  it("devuelve la sala abierta del anfitrión o null si no tiene ninguna (FA1)", async () => {
+    const { service, rooms } = setup(["111111"]);
+    expect(await service.getActiveHostRoom("host1")).toBeNull();
+
+    await service.createRoom("host1", "demo-quiz");
+    expect((await service.getActiveHostRoom("host1"))?.pin).toBe("111111");
+    expect(await service.getActiveHostRoom("host2")).toBeNull();
+
+    await service.closeRoom("host1", "111111");
+    expect(await service.getActiveHostRoom("host1")).toBeNull();
+
+    await rooms.insertIfAbsent({ ...makeLobby(1), pin: "222222", phase: "final" });
+    expect(await service.getActiveHostRoom("host1")).toBeNull();
   });
 });

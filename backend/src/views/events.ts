@@ -1,6 +1,7 @@
+import type { EndReason, RoomCloseReason } from "../domain/game/model/room.js";
 import type { ErrorCode } from "../services/errors.js";
 
-export type { ErrorCode };
+export type { EndReason, ErrorCode, RoomCloseReason };
 
 // Contract types shared with the frontend. Changes must be additive (see AGENTS.md §8).
 
@@ -62,6 +63,13 @@ export interface RevealOption {
   count: number;
 }
 
+export interface PartialStanding {
+  rank: number;
+  playerId: string;
+  nickname: string;
+  totalScore: number;
+}
+
 export interface RevealView {
   questionIndex: number;
   totalQuestions: number;
@@ -71,6 +79,7 @@ export interface RevealView {
   noAnswerCount: number;
   rosterSize: number;
   isLastQuestion: boolean;
+  leaderboard: PartialStanding[];
 }
 
 export type RoundOutcome = "correct" | "incorrect" | "noAnswer";
@@ -96,6 +105,7 @@ export interface Standing {
 export interface FinalView {
   standings: Standing[];
   totalPlayers: number;
+  endReason?: EndReason;
 }
 
 export interface PlayerFinalResult {
@@ -103,6 +113,7 @@ export interface PlayerFinalResult {
   totalScore: number;
   finalRank: number;
   totalPlayers: number;
+  endReason?: EndReason;
 }
 
 export interface HostRoomSnapshot {
@@ -154,11 +165,40 @@ export interface PlayerAnswerAck {
   optionId: string;
 }
 
+export interface RoomClosedPayload {
+  reason: RoomCloseReason;
+}
+
+export interface HostKickPayload {
+  pin: string;
+  playerId: string;
+}
+
+export interface HostClosePayload {
+  pin: string;
+}
+
+export interface HostCloseAck {
+  closed: true;
+}
+
+export interface PlayerLeaveAck {
+  left: true;
+}
+
+export interface PlayerResumePayload {
+  token: string;
+}
+
 export interface ClientToServerEvents {
   "host:watch": (payload: unknown, ack: (response: Ack<HostRoomSnapshot>) => void) => void;
+  "host:kick": (payload: unknown, ack: (response: Ack<HostRoomSnapshot>) => void) => void;
+  "host:close": (payload: unknown, ack: (response: Ack<HostCloseAck>) => void) => void;
   "host:start": (payload: unknown, ack: (response: Ack<HostRoomSnapshot>) => void) => void;
   "host:next": (payload: unknown, ack: (response: Ack<HostRoomSnapshot>) => void) => void;
   "player:join": (payload: unknown, ack: (response: Ack<PlayerJoinResult>) => void) => void;
+  "player:resume": (payload: unknown, ack: (response: Ack<PlayerJoinResult>) => void) => void;
+  "player:leave": (payload: unknown, ack: (response: Ack<PlayerLeaveAck>) => void) => void;
   "player:answer": (payload: unknown, ack: (response: Ack<PlayerAnswerAck>) => void) => void;
 }
 
@@ -170,6 +210,8 @@ export interface ServerToClientEvents {
   "round:result": (result: PlayerRoundResult) => void;
   "game:finished": (final: FinalView) => void;
   "game:over": (final: PlayerFinalResult) => void;
+  "room:closed": (payload: RoomClosedPayload) => void;
+  "player:kicked": (payload: Record<string, never>) => void;
 }
 
 export interface SocketData {

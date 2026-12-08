@@ -1,6 +1,8 @@
 import { createRoom } from "../domain/game/createRoom.js";
+import { closeLobby } from "../domain/game/lobby.js";
 import type { Room } from "../domain/game/model/room.js";
 import type { Clock } from "../domain/ports/Clock.js";
+import type { GameNotifier } from "../domain/ports/GameNotifier.js";
 import type { IdGenerator } from "../domain/ports/IdGenerator.js";
 import type { QuizRepository } from "../domain/ports/QuizRepository.js";
 import type { RoomLock } from "../domain/ports/RoomLock.js";
@@ -20,6 +22,7 @@ interface RoomServiceDeps {
   lock: RoomLock;
   clock: Clock;
   ids: IdGenerator;
+  notifier: GameNotifier;
 }
 
 export class RoomService {
@@ -34,11 +37,35 @@ export class RoomService {
     });
   }
 
+  getActiveHostRoom(hostId: string): Promise<Room | null> {
+    return this.deps.rooms.findOpenByHost(hostId);
+  }
+
   async getHostRoom(hostId: string, pin: string): Promise<Room> {
     const room = await this.deps.rooms.get(pin);
     if (!room || room.phase === "closed") throw new AppError("PIN_NOT_FOUND");
     if (room.hostId !== hostId) throw new AppError("NOT_ROOM_HOST");
     return room;
+  }
+
+  closeRoom(hostId: string, pin: string): Promise<void> {
+    return this.deps.lock.run(`pin:${pin}`, async () => {
+      const room = await this.deps.rooms.get(pin);
+      if (!room) throw new AppError("PIN_NOT_FOUND");
+      if (room.hostId !== hostId) throw new AppError("NOT_ROOM_HOST");
+
+      const result = closeLobby(room);
+      if (!result.ok) throw new AppError(result.code);
+      if (!result.closedNow) return;
+
+      // Save room and token state atomically before notifying; never records history (HU-4.7)
+      await this.deps.rooms.save(result.room, {
+        kind: "closeRoom",
+        tokens: room.players.map((player) => player.token),
+        reason: "hostClosed",
+      });
+      this.deps.notifier.roomClosed(pin, "hostClosed");
+    });
   }
 
   private resolveOpenRoom(openRoom: Room, quizId: string): CreateRoomOutcome {

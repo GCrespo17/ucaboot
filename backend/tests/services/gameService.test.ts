@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { HOST_ABSENCE_TIMEOUT_MS } from "../../src/domain/game/hostAbsence.js";
 import { advance } from "../../src/domain/game/gameFlow.js";
 import type { Room } from "../../src/domain/game/model/room.js";
 import { standings } from "../../src/domain/game/standings.js";
@@ -13,7 +14,15 @@ import { PlayerService } from "../../src/services/playerService.js";
 import { RoomService } from "../../src/services/roomService.js";
 import { toPlayerRoundResult } from "../../src/views/playerViews.js";
 import { T0, makeLobby, makeQuestion, makeQuiz, makeStartedRoom } from "../domain/fixtures.js";
-import { FakeClock, ManualScheduler, RecordingHistory, RecordingNotifier, SequenceIdGenerator, SilentLogger } from "./fakes.js";
+import {
+  FakeClock,
+  FakeHostPresence,
+  ManualScheduler,
+  RecordingHistory,
+  RecordingNotifier,
+  SequenceIdGenerator,
+  SilentLogger,
+} from "./fakes.js";
 
 function setup(store?: RoomStateStore) {
   const rooms = store ?? new InMemoryRoomStateStore();
@@ -21,9 +30,10 @@ function setup(store?: RoomStateStore) {
   const clock = new FakeClock(T0);
   const scheduler = new ManualScheduler();
   const notifier = new RecordingNotifier();
+  const hostPresence = new FakeHostPresence(true);
   const history = new RecordingHistory();
   const logger = new SilentLogger();
-  const gameService = new GameService({ rooms, lock, clock, scheduler, notifier, history, logger });
+  const gameService = new GameService({ rooms, lock, clock, scheduler, notifier, hostPresence, history, logger });
   const playerService = new PlayerService({
     rooms,
     lock,
@@ -31,7 +41,7 @@ function setup(store?: RoomStateStore) {
     ids: new SequenceIdGenerator(),
     notifier,
   });
-  return { rooms, lock, clock, scheduler, notifier, history, logger, gameService, playerService };
+  return { rooms, lock, clock, scheduler, notifier, hostPresence, history, logger, gameService, playerService };
 }
 
 async function errorCodeOf(promise: Promise<unknown>): Promise<string> {
@@ -138,7 +148,7 @@ describe("GameService.startGame", () => {
         throw new Error("storage unavailable");
       },
       findOpenByHost: (hostId) => base.findOpenByHost(hostId),
-      findPlayerByToken: (token) => base.findPlayerByToken(token),
+      lookupToken: (token) => base.lookupToken(token),
     };
     const { scheduler, notifier, gameService } = setup(failingStore);
 
@@ -308,7 +318,7 @@ describe("GameService.submitAnswer", () => {
         throw new Error("storage unavailable");
       },
       findOpenByHost: (hostId) => base.findOpenByHost(hostId),
-      findPlayerByToken: (token) => base.findPlayerByToken(token),
+      lookupToken: (token) => base.lookupToken(token),
     };
     const { notifier, gameService } = setup(failingStore);
 
@@ -421,7 +431,7 @@ describe("GameService — cierre de respuestas (HU-6.3)", () => {
         await base.save(room);
       },
       findOpenByHost: (hostId) => base.findOpenByHost(hostId),
-      findPlayerByToken: (token) => base.findPlayerByToken(token),
+      lookupToken: (token) => base.lookupToken(token),
     };
     const { scheduler, notifier, gameService } = setup(store);
     await gameService.startGame("host1", "123456");
@@ -449,7 +459,7 @@ describe("GameService — cierre de respuestas (HU-6.3)", () => {
         await base.save(room);
       },
       findOpenByHost: (hostId) => base.findOpenByHost(hostId),
-      findPlayerByToken: (token) => base.findPlayerByToken(token),
+      lookupToken: (token) => base.lookupToken(token),
     };
     let capturedTask: (() => Promise<void>) | null = null;
     const clock = new FakeClock(T0);
@@ -469,6 +479,7 @@ describe("GameService — cierre de respuestas (HU-6.3)", () => {
       clock,
       scheduler: capturingScheduler,
       notifier: new RecordingNotifier(),
+      hostPresence: new FakeHostPresence(true),
       history: new RecordingHistory(),
       logger: new SilentLogger(),
     });
@@ -508,6 +519,7 @@ describe("GameService — cierre de respuestas (HU-6.3)", () => {
       clock,
       scheduler: capturingScheduler,
       notifier: new RecordingNotifier(),
+      hostPresence: new FakeHostPresence(true),
       history: new RecordingHistory(),
       logger: new SilentLogger(),
     });
@@ -533,7 +545,7 @@ describe("GameService — cierre de respuestas (HU-6.3)", () => {
         await base.save(room);
       },
       findOpenByHost: (hostId) => base.findOpenByHost(hostId),
-      findPlayerByToken: (token) => base.findPlayerByToken(token),
+      lookupToken: (token) => base.lookupToken(token),
     };
     const { clock, scheduler, notifier, gameService } = setup(store);
     await gameService.startGame("host1", "123456");
@@ -698,7 +710,7 @@ describe("GameService — puntaje por velocidad (HU-6.4)", () => {
   });
 
   it("debe usar la copia jugable aunque se edite el cuestionario vivo tras abrir la sala (HU-6.4 FA3)", async () => {
-    const { rooms, lock, clock, gameService, playerService } = setup();
+    const { rooms, lock, clock, notifier, gameService, playerService } = setup();
     let liveQuiz: PlayableQuiz = makeQuiz(1);
     const mutableRepo: QuizRepository = {
       async findPlayableQuiz(quizId, ownerId) {
@@ -711,6 +723,7 @@ describe("GameService — puntaje por velocidad (HU-6.4)", () => {
       lock,
       clock,
       ids: new SequenceIdGenerator(["123456"]),
+      notifier,
     });
 
     await roomService.createRoom("host1", liveQuiz.quizId);
@@ -960,7 +973,7 @@ describe("GameService.nextQuestion (HU-7.4 & HU-8.3)", () => {
         await base.save(room);
       },
       findOpenByHost: (hostId) => base.findOpenByHost(hostId),
-      findPlayerByToken: (token) => base.findPlayerByToken(token),
+      lookupToken: (token) => base.lookupToken(token),
     };
     const { clock, scheduler, notifier, gameService } = setup(store);
     await gameService.startGame("host1", "123456");
@@ -986,5 +999,138 @@ describe("GameService.nextQuestion (HU-7.4 & HU-8.3)", () => {
     expect(await errorCodeOf(gameService.nextQuestion("host1", "999999", 0))).toBe("PIN_NOT_FOUND");
     expect(await errorCodeOf(gameService.nextQuestion("host1", "654321", 0))).toBe("PIN_NOT_FOUND");
     expect(await errorCodeOf(gameService.nextQuestion("host2", "123456", 0))).toBe("NOT_ROOM_HOST");
+  });
+});
+
+describe("resiliencia y ausencia del anfitrión (HU-10.2 & HU-10.3)", () => {
+  it("cierra el lobby tras 15 min sin anfitrión sin guardar historial y cancela si vuelve antes (HU-10.2 FA2/FA4)", async () => {
+    const { rooms, clock, scheduler, notifier, hostPresence, history, gameService } = setup();
+    await rooms.insertIfAbsent(makeLobby(2));
+
+    hostPresence.setConnected("123456", false);
+    await gameService.onHostDisconnected("123456");
+    expect(scheduler.scheduledAt("hostAbsence:123456")).toBe(T0 + HOST_ABSENCE_TIMEOUT_MS);
+
+    // At 14m59s the room is still open
+    clock.set(T0 + HOST_ABSENCE_TIMEOUT_MS - 1_000);
+    await scheduler.runDue(clock.now());
+    expect((await rooms.get("123456"))?.phase).toBe("lobby");
+
+    // Host returns before 15m00s -> timer is cancelled (FA4)
+    hostPresence.setConnected("123456", true);
+    gameService.onHostConnected("123456");
+    expect(scheduler.has("hostAbsence:123456")).toBe(false);
+
+    // Host disconnects again and stays absent for 15m00s (FA2)
+    hostPresence.setConnected("123456", false);
+    await gameService.onHostDisconnected("123456");
+    clock.advance(HOST_ABSENCE_TIMEOUT_MS);
+    await scheduler.runDue(clock.now());
+
+    expect((await rooms.get("123456"))?.phase).toBe("closed");
+    expect(await rooms.lookupToken("token-p1")).toEqual({
+      status: "roomClosed",
+      pin: "123456",
+      roomCreatedAt: T0,
+      reason: "hostAbsent",
+    });
+    expect(notifier.notifications).toEqual([{ method: "roomClosed", pin: "123456", reason: "hostAbsent" }]);
+    expect(history.recorded).toEqual([]);
+  });
+
+  it("espera al cierre de la pregunta abierta y luego cierra tras 15 min guardando historial hostAbsent (HU-10.2 FA3)", async () => {
+    const { rooms, clock, scheduler, notifier, hostPresence, history, gameService } = setup();
+    await rooms.insertIfAbsent(makeLobby(2));
+    await gameService.startGame("host1", "123456");
+
+    // Host disconnects while question 0 is still open -> no 15-min timer yet
+    hostPresence.setConnected("123456", false);
+    await gameService.onHostDisconnected("123456");
+    expect(scheduler.has("hostAbsence:123456")).toBe(false);
+
+    // Question 0 closes by timer at T0 + 10_000 -> 15-min timer starts now
+    clock.set(T0 + 10_000);
+    await scheduler.runDue(clock.now());
+    expect((await rooms.get("123456"))?.phase).toBe("reveal");
+    expect(scheduler.scheduledAt("hostAbsence:123456")).toBe(T0 + 10_000 + HOST_ABSENCE_TIMEOUT_MS);
+
+    // 15 minutes pass without host -> room finishes and records history with hostAbsent
+    clock.set(T0 + 10_000 + HOST_ABSENCE_TIMEOUT_MS);
+    await scheduler.runDue(clock.now());
+
+    const finished = await rooms.get("123456");
+    expect(finished?.phase).toBe("final");
+    expect(finished?.endReason).toBe("hostAbsent");
+    expect(notifier.notifications.at(-1)).toEqual({ method: "gameFinished", pin: "123456", phase: "final" });
+    expect(history.recorded).toEqual([{ pin: "123456", endReason: "hostAbsent" }]);
+  });
+
+  it("no programa ausencia si queda otra pestaña del anfitrión conectada (HU-10.2 FA5)", async () => {
+    const { rooms, scheduler, hostPresence, gameService } = setup();
+    await rooms.insertIfAbsent(makeLobby(1));
+
+    // Another host tab is still connected
+    hostPresence.setConnected("123456", true);
+    await gameService.onHostDisconnected("123456");
+
+    expect(scheduler.has("hostAbsence:123456")).toBe(false);
+  });
+
+  it("mantiene el roster y cierra por tiempo cuando un participante se desconecta sin responder (HU-10.3)", async () => {
+    const { rooms, clock, scheduler, notifier, gameService } = setup();
+    await rooms.insertIfAbsent(makeLobby(2));
+    await gameService.startGame("host1", "123456");
+
+    // p1 answers, p2 is disconnected and never answers
+    clock.set(T0 + 2_000);
+    await gameService.submitAnswer({ pin: "123456", playerId: "p1", questionIndex: 0, optionId: "a" });
+
+    // Round stays open waiting for closesAt (does not trigger allAnswered)
+    expect((await rooms.get("123456"))?.phase).toBe("question");
+    expect(scheduler.has("round:123456")).toBe(true);
+
+    // Round closes by timer; p2 stays in roster and standings with 0 points
+    clock.set(T0 + 10_000);
+    await scheduler.runDue(clock.now());
+
+    const revealed = await rooms.get("123456");
+    if (!revealed) throw new Error("expected room");
+    expect(revealed.phase).toBe("reveal");
+    expect(revealed.rosterIds).toEqual(["p1", "p2"]);
+    expect(toPlayerRoundResult(revealed, "p2")).toEqual({
+      questionIndex: 0,
+      outcome: "noAnswer",
+      isCorrect: false,
+      scoreGained: 0,
+      totalScore: 0,
+      rank: 2,
+    });
+    expect(notifier.notifications.some((n) => n.method === "roundClosed")).toBe(true);
+  });
+
+  it("reintenta guardar historial tras 15 min si falló el guardado al llegar a final y el anfitrión se fue (HU-10.2 FA3)", async () => {
+    const { rooms, clock, scheduler, hostPresence, history, gameService } = setup();
+    await rooms.insertIfAbsent({
+      ...makeLobby(1),
+      quiz: { ...makeQuiz(1) },
+    });
+    await gameService.startGame("host1", "123456");
+    clock.set(T0 + 2_000);
+    await gameService.submitAnswer({ pin: "123456", playerId: "p1", questionIndex: 0, optionId: "a" });
+
+    // First history save fails on reaching final
+    history.failuresLeft = 1;
+    clock.set(T0 + 5_000);
+    await gameService.nextQuestion("host1", "123456", 0);
+    expect(history.recorded).toEqual([]);
+
+    // Host disconnects -> 15-min timer is scheduled to retry storing the finished game
+    hostPresence.setConnected("123456", false);
+    await gameService.onHostDisconnected("123456");
+    expect(scheduler.scheduledAt("hostAbsence:123456")).toBe(T0 + 5_000 + HOST_ABSENCE_TIMEOUT_MS);
+
+    clock.set(T0 + 5_000 + HOST_ABSENCE_TIMEOUT_MS);
+    await scheduler.runDue(clock.now());
+    expect(history.recorded).toEqual([{ pin: "123456", endReason: "completed" }]);
   });
 });
