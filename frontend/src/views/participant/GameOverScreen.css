@@ -78,7 +78,8 @@
 
 .btn-reset { 
     width: 100%; 
-    padding: 14px; 
+    padding-top: 14px; 
+    padding-bottom: 14px; 
     background-color: var(--primary-color, #723F91); 
     color: white; 
     border: none; 

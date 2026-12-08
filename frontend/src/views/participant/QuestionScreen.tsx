@@ -1,24 +1,24 @@
-import React from 'react';
-import type { QuestionOption } from '../../model/participant/participantReducer';
-import './QuestionScreen.css'; 
+import React from "react";
+import type { QuestionOption } from "../../model/participant/participantReducer";
+import "./QuestionScreen.css";
 
-interface QuestionScreenProps { 
-    options?: QuestionOption[];
-    onSelectOption: (optionId: string) => void; 
-} 
+interface QuestionScreenProps {
+  options?: QuestionOption[];
+  onSelectOption: (optionId: string) => void;
+}
 
 const DEFAULT_OPTIONS: QuestionOption[] = [
-  { id: 'A', color: 'red', shape: 'triangle' },
-  { id: 'B', color: 'blue', shape: 'diamond' },
-  { id: 'C', color: 'yellow', shape: 'circle' },
-  { id: 'D', color: 'green', shape: 'square' },
+  { id: "A", color: "red", shape: "triangle" },
+  { id: "B", color: "blue", shape: "diamond" },
+  { id: "C", color: "yellow", shape: "circle" },
+  { id: "D", color: "green", shape: "square" },
 ];
 
-const SHAPE_SYMBOLS: Record<QuestionOption['shape'], string> = {
-  triangle: '▲',
-  diamond: '◆',
-  circle: '●',
-  square: '■',
+const SHAPE_SYMBOLS: Record<QuestionOption["shape"], string> = {
+  triangle: "▲",
+  diamond: "◆",
+  circle: "●",
+  square: "■",
 };
 
 export const QuestionScreen: React.FC<QuestionScreenProps> = ({ options, onSelectOption }) => {
@@ -26,7 +26,7 @@ export const QuestionScreen: React.FC<QuestionScreenProps> = ({ options, onSelec
 
   const handleTap = (optionId: string) => {
     // Feedback háptico en móviles
-    if (typeof window !== 'undefined' && navigator.vibrate) {
+    if (typeof window !== "undefined" && navigator.vibrate) {
       navigator.vibrate(50);
     }
     onSelectOption(optionId);

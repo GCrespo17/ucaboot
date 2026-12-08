@@ -5,7 +5,9 @@ export type ParticipantStatus =
     | 'pregunta' // Pregunta activa en la pantalla del móvil 
     | 'respondí' // Respuesta enviada, esperando que cierre el tiempo 
     | 'resultado' // Resultado de la ronda (puntos y posición) 
-    | 'final'; // Pantalla final con posición y resumen de partida 
+    | 'final' // Pantalla final con posición y resumen de partida 
+    | 'expulsado' // Expulsado de la sala por el anfitrión
+    | 'abandonó'; // Salida voluntaria de la sala
 
     export type QuestionOption = PlayerQuestionOption;
 
@@ -44,6 +46,8 @@ export type ParticipantStatus =
         selectedOptionId: string | null; 
         lastRoundResult: RoundResult | null; 
         finalResult: FinalResult | null; 
+        kickReason?: string; 
+        isReconnecting?: boolean;
     } 
     
     export const initialParticipantState: ParticipantState = { 
@@ -54,6 +58,8 @@ export type ParticipantStatus =
         selectedOptionId: null, 
         lastRoundResult: null, 
         finalResult: null, 
+        kickReason: undefined, 
+        isReconnecting: false,
     };
     
     export type ParticipantAction = 
@@ -62,6 +68,9 @@ export type ParticipantStatus =
         | { type: 'SUBMIT_ANSWER'; payload: { optionId: string } } 
         | { type: 'ROUND_RESULT'; payload: RoundResult } 
         | { type: 'GAME_OVER'; payload: FinalResult } 
+        | { type: 'PLAYER_KICKED'; payload?: { reason?: string } } 
+        | { type: 'LEAVE_ROOM' } 
+        | { type: 'SET_RECONNECTING'; payload: boolean } 
         | { type: 'RESET_GAME' 
     }; 
     
@@ -108,6 +117,27 @@ export type ParticipantStatus =
                     status: 'final', 
                     finalResult: action.payload, 
                 }; 
+
+            case 'PLAYER_KICKED': 
+                return { 
+                    ...state, 
+                    status: 'expulsado', 
+                    kickReason: action.payload?.reason || 'El anfitrión te ha expulsado de la sala.', 
+                    isReconnecting: false,
+                }; 
+                
+            case 'LEAVE_ROOM': 
+                return { 
+                    ...state, 
+                    status: 'abandonó', 
+                    isReconnecting: false,
+                }; 
+                
+            case 'SET_RECONNECTING': 
+                return { 
+                    ...state, 
+                    isReconnecting: action.payload, 
+                };
             
             case 'RESET_GAME': 
                 return initialParticipantState; 

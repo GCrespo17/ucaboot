@@ -16,8 +16,11 @@ import type {
 // Connects to the backend (same origin, or VITE_API_URL if it's on another domain).
 // The host sends their Supabase access token in the handshake; participants have none.
 
-export const socket = io(API_URL || undefined, {
+const socketTarget = API_URL && !API_URL.includes("example.com") ? API_URL : undefined;
+
+export const socket = io(socketTarget, {
   autoConnect: false,
+  transports: ["websocket"],
   auth: (cb) => {
     void getAccessToken().then((token) => cb({ token }));
   },
@@ -28,16 +31,16 @@ const TOKEN_STORAGE_KEY = "ucaboot:playerToken";
 
 const JOIN_ERROR_MESSAGES: Record<string, string> = {
   PIN_INVALID: "El PIN debe ser un número de 6 dígitos.",
-  PIN_NOT_FOUND: "No existe una sala abierta con ese PIN.",
+  PIN_NOT_FOUND: "El PIN ingresado no existe o la sala ya cerró.",
   GAME_ALREADY_STARTED: "La partida ya comenzó.",
   NICKNAME_INVALID: "El apodo debe tener entre 2 y 20 caracteres.",
-  NICKNAME_TAKEN: "Ese apodo ya está en uso en la sala.",
+  NICKNAME_TAKEN: "El apodo ya está en uso en esta sala.",
   ROOM_FULL: "La sala alcanzó el máximo de participantes.",
   ALREADY_IN_OTHER_ROOM: "Ya estás unido a otra sala en lobby.",
-  PLAYER_KICKED: "El anfitrión te expulsó de la sala.",
-  ROOM_CLOSED: "La sala fue cerrada.",
+  PLAYER_KICKED: "El anfitrión te ha expulsado de la sala.",
+  ROOM_CLOSED: "La sala ya ha sido cerrada.",
   TOKEN_INVALID: "Tu sesión en la sala expiró.",
-  RATE_LIMITED: "Demasiados intentos. Espera un momento.",
+  RATE_LIMITED: "Demasiados intentos fallidos. Por favor, espera unos momentos.",
 };
 
 function readStoredToken(): string | undefined {
@@ -111,9 +114,13 @@ export const setupParticipantSocketListeners = () => {
     useParticipantStore.getState().dispatch({ type: "RESET_GAME" });
   };
 
-  const onPlayerKicked = () => {
+  const onPlayerKicked = (data?: { reason?: string }) => {
     clearStoredToken();
-    useParticipantStore.getState().dispatch({ type: "RESET_GAME" });
+    useParticipantStore.getState().dispatch({
+      type: "PLAYER_KICKED",
+      payload: data,
+    });
+    socket.disconnect();
   };
 
   socket.on("question:opened", onQuestionOpened);
@@ -190,12 +197,12 @@ export const emitResumeRoom = (): Promise<{ ok: true } | { ok: false; code: stri
           resolve({ ok: true });
           return;
         }
-        if (
-          response.error.code === "PLAYER_KICKED" ||
-          response.error.code === "ROOM_CLOSED" ||
-          response.error.code === "TOKEN_INVALID"
-        ) {
+        if (response.error.code === "PLAYER_KICKED") {
           clearStoredToken();
+          useParticipantStore.getState().dispatch({ type: "PLAYER_KICKED" });
+        } else if (response.error.code === "ROOM_CLOSED" || response.error.code === "TOKEN_INVALID") {
+          clearStoredToken();
+          useParticipantStore.getState().dispatch({ type: "RESET_GAME" });
         }
         resolve({
           ok: false,
@@ -210,7 +217,7 @@ export const emitResumeRoom = (): Promise<{ ok: true } | { ok: false; code: stri
 export const emitLeaveRoom = (): Promise<{ ok: true } | { ok: false; code: string }> => {
   if (!socket.connected) {
     clearStoredToken();
-    useParticipantStore.getState().dispatch({ type: "RESET_GAME" });
+    useParticipantStore.getState().dispatch({ type: "LEAVE_ROOM" });
     return Promise.resolve({ ok: true });
   }
 
@@ -225,7 +232,8 @@ export const emitLeaveRoom = (): Promise<{ ok: true } | { ok: false; code: strin
         }
         if (response.ok) {
           clearStoredToken();
-          useParticipantStore.getState().dispatch({ type: "RESET_GAME" });
+          useParticipantStore.getState().dispatch({ type: "LEAVE_ROOM" });
+          socket.disconnect();
           resolve({ ok: true });
           return;
         }

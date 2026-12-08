@@ -1,31 +1,38 @@
-import React, { useState } from 'react'; 
-import { emitJoinRoom } from '../../model/realtime/socket';
-import { pinFromSearch } from '../../model/rooms/joinUrl';
-import  UcabootLogo  from "../../assets/Ucaboot.svg"; 
-import styles from './JoinScreen.module.css';
+import React, { useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import { pinFromSearch } from "../../model/rooms/joinUrl";
+import { emitJoinRoom } from "../../model/realtime/socket";
+import UcabootLogo from "../../assets/Ucaboot.svg";
+import styles from "./JoinScreen.module.css";
 
-export const JoinScreen: React.FC = () => { 
-    // El QR del lobby abre /jugar?pin=…: el PIN llega escrito y falta el apodo (HU-4.3)
-    const [pin, setPin] = useState(() => pinFromSearch(window.location.search));
-    const [nickname, setNickname] = useState(''); 
-    const [error, setError] = useState<string | null>(null);
-    const [joining, setJoining] = useState(false);
+export const JoinScreen: React.FC = () => {
+  const [searchParams] = useSearchParams();
+  // El QR del lobby abre /jugar?pin=…: el PIN llega escrito y falta el apodo (HU-4.3)
+  const [pin, setPin] = useState(() => {
+    const pinParam = searchParams.get("pin");
+    if (pinParam) return pinParam;
+    return pinFromSearch(window.location.search) || "";
+  });
+  const [nickname, setNickname] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [joining, setJoining] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (joining) return;
-    const cleanPin = pin.trim();
+
+    const cleanPin = pin.replace(/\D/g, "");
     const cleanNickname = nickname.trim();
 
     // Validación 1: El PIN debe tener exactamente 6 dígitos numéricos
-    if (!/^\d{6}$/.test(cleanPin)) {
-      setError('El PIN debe ser un número de 6 dígitos.');
+    if (cleanPin.length !== 6) {
+      setError("El PIN debe ser un número de 6 dígitos.");
       return;
     }
 
     // Validación 2: El apodo debe tener al menos 2 caracteres
     if (cleanNickname.length < 2) {
-      setError('El apodo debe tener al menos 2 caracteres.');
+      setError("El apodo debe tener al menos 2 caracteres.");
       return;
     }
 
@@ -35,7 +42,11 @@ export const JoinScreen: React.FC = () => {
     setJoining(false);
     if (!result.ok) {
       setError(result.message);
+      return;
     }
+
+    const newUrl = `${window.location.pathname}?pin=${cleanPin}`;
+    window.history.replaceState({ path: newUrl }, "", newUrl);
   };
 
   return (
@@ -72,7 +83,7 @@ export const JoinScreen: React.FC = () => {
           </div>
 
           <button type="submit" className={styles.button} disabled={joining}>
-            {joining ? 'Ingresando...' : '¡Ingresar!'}
+            {joining ? "Ingresando..." : "¡Ingresar!"}
           </button>
         </form>
       </div>
