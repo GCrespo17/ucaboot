@@ -1,6 +1,6 @@
 import React, {useEffect} from 'react';
 import { useParticipantStore } from '../../model/participant/useParticipantStore'; 
-import { socket, setupParticipantSocketListeners, emitSubmitAnswer } from '../../model/realtime/socket';
+import { clearStoredToken, socket, setupParticipantSocketListeners, emitSubmitAnswer } from '../../model/realtime/socket';
 
 import { JoinScreen } from './JoinScreen'; 
 import { LobbyScreen } from './LobbyScreen'; 
@@ -17,6 +17,7 @@ export const ParticipantContainer: React.FC = () => {
     const { 
         status, 
         pin, 
+        currentQuestion,
         selectedOptionId, 
         lastRoundResult, 
         finalResult,
@@ -27,12 +28,14 @@ export const ParticipantContainer: React.FC = () => {
       if (!socket.connected) { 
         socket.connect(); 
       } 
-      setupParticipantSocketListeners(); 
+      const cleanup = setupParticipantSocketListeners(); 
       
       // Exponer la instancia de Zustand en window solo durante desarrollo 
       if (import.meta.env.DEV) { 
         (window as unknown as { useParticipantStore: typeof useParticipantStore }).useParticipantStore = useParticipantStore; 
       } 
+
+      return cleanup;
     }, []);
 
     const renderCurrentView = () => { 
@@ -50,6 +53,7 @@ export const ParticipantContainer: React.FC = () => {
     if (status === 'pregunta') {
       return (
         <QuestionScreen
+          options={currentQuestion?.options}
           onSelectOption={(optionId) => emitSubmitAnswer(optionId)}
         />
       );
@@ -57,7 +61,9 @@ export const ParticipantContainer: React.FC = () => {
 
     // 4. Respuesta registrada
     if (status === 'respondí') {
-      return <SubmittedScreen selectedOption={selectedOptionId || undefined} />;
+      const optionIndex = currentQuestion?.options?.findIndex((opt) => opt.id === selectedOptionId) ?? -1;
+      const optionLetter = optionIndex >= 0 ? ['A', 'B', 'C', 'D'][optionIndex] : selectedOptionId || undefined;
+      return <SubmittedScreen selectedOption={optionLetter} />;
     }
 
     // 5. Resultado de la ronda
@@ -78,7 +84,10 @@ export const ParticipantContainer: React.FC = () => {
         <GameOverScreen
           finalRank={finalResult.finalRank}
           totalScore={finalResult.totalScore}
-          onReset={() => useParticipantStore.getState().dispatch({ type: 'RESET_GAME' })}
+          onReset={() => {
+            clearStoredToken();
+            useParticipantStore.getState().dispatch({ type: 'RESET_GAME' });
+          }}
         />
       );
     }

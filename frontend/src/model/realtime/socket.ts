@@ -2,6 +2,16 @@ import { io } from "socket.io-client";
 import { API_URL } from "../api/config";
 import { getAccessToken } from "../auth/supabase";
 import { useParticipantStore } from "../participant/useParticipantStore";
+import type {
+  Ack,
+  PlayerAnswerAck,
+  PlayerFinalResult,
+  PlayerJoinResult,
+  PlayerLeaveAck,
+  PlayerQuestionView,
+  PlayerRoomSnapshot,
+  PlayerRoundResult,
+} from "../types/room";
 
 // Connects to the backend (same origin, or VITE_API_URL if it's on another domain).
 // The host sends their Supabase access token in the handshake; participants have none.
@@ -13,61 +23,233 @@ export const socket = io(API_URL || undefined, {
   },
 });
 
+const ACK_TIMEOUT_MS = 10_000;
+const TOKEN_STORAGE_KEY = "ucaboot:playerToken";
 
+const JOIN_ERROR_MESSAGES: Record<string, string> = {
+  PIN_INVALID: "El PIN debe ser un número de 6 dígitos.",
+  PIN_NOT_FOUND: "No existe una sala abierta con ese PIN.",
+  GAME_ALREADY_STARTED: "La partida ya comenzó.",
+  NICKNAME_INVALID: "El apodo debe tener entre 2 y 20 caracteres.",
+  NICKNAME_TAKEN: "Ese apodo ya está en uso en la sala.",
+  ROOM_FULL: "La sala alcanzó el máximo de participantes.",
+  ALREADY_IN_OTHER_ROOM: "Ya estás unido a otra sala en lobby.",
+  PLAYER_KICKED: "El anfitrión te expulsó de la sala.",
+  ROOM_CLOSED: "La sala fue cerrada.",
+  TOKEN_INVALID: "Tu sesión en la sala expiró.",
+  RATE_LIMITED: "Demasiados intentos. Espera un momento.",
+};
 
-/* Registra los escuchadores de eventos emitidos por el servidor 
-y actualiza el reducer de Zustand del participante. */ 
-export const setupParticipantSocketListeners = () => { 
-  // Limpia listeners previos para evitar ejecuciones duplicadas 
-  socket.removeAllListeners('question:open'); 
-  socket.removeAllListeners('player:result'); 
-  socket.removeAllListeners('game:end'); 
-  
-  socket.on('question:open', (data) => { 
-    useParticipantStore.getState().dispatch({ 
-      type: 'QUESTION_OPEN', 
-      payload: data, 
-    }); 
-  }); 
-  
-  socket.on('player:result', (data) => { 
-    useParticipantStore.getState().dispatch({ 
-      type: 'ROUND_RESULT', 
-      payload: data, 
-    }); 
-  }); 
-  
-  socket.on('game:end', (data) => { 
-    useParticipantStore.getState().dispatch({ 
-      type: 'GAME_OVER', 
-      payload: data, 
-    }); 
-  }); 
-}; 
+function readStoredToken(): string | undefined {
+  try {
+    return sessionStorage.getItem(TOKEN_STORAGE_KEY) ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
 
-/* Funciones para emitir acciones hacia el backend */ 
-export const emitJoinRoom = (pin: string, nickname: string) => { 
-  if (!socket.connected) { 
-    socket.connect(); 
-  } 
-  
-  socket.emit('player:join', { pin, nickname }, (response?: { ok: boolean; error?: string }) => { 
-    if (!response || response.ok) { 
-      useParticipantStore.getState().dispatch({ 
-        type: 'JOIN_ROOM', 
-        payload: { pin, nickname }, 
-      }); 
-    } 
-  }); 
-}; 
+function saveStoredToken(token: string) {
+  try {
+    sessionStorage.setItem(TOKEN_STORAGE_KEY, token);
+  } catch {
+    // ignore storage errors
+  }
+}
 
-export const emitSubmitAnswer = (optionId: string) => { 
-  const state = useParticipantStore.getState(); 
-  if (state.status === 'pregunta') { 
-    socket.emit('player:answer', { optionId }); 
-    useParticipantStore.getState().dispatch({ 
-      type: 'SUBMIT_ANSWER', 
-      payload: { optionId }, 
-    }); 
-  } 
+export function clearStoredToken() {
+  try {
+    sessionStorage.removeItem(TOKEN_STORAGE_KEY);
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function hydrateFromSnapshot(room: PlayerRoomSnapshot) {
+  const { dispatch } = useParticipantStore.getState();
+  dispatch({
+    type: "JOIN_ROOM",
+    payload: { pin: room.pin, nickname: room.nickname },
+  });
+  if (room.phase === "question" && room.question) {
+    dispatch({ type: "QUESTION_OPEN", payload: room.question });
+    if (room.question.answered) {
+      dispatch({ type: "SUBMIT_ANSWER", payload: { optionId: "" } });
+    }
+  } else if (room.phase === "reveal" && room.result) {
+    dispatch({ type: "ROUND_RESULT", payload: room.result });
+  } else if (room.phase === "final" && room.final) {
+    dispatch({ type: "GAME_OVER", payload: room.final });
+  }
+}
+
+/* Registra los escuchadores de eventos emitidos por el servidor
+y actualiza el reducer de Zustand del participante (docs/contrato-eventos.md). */
+export const setupParticipantSocketListeners = () => {
+  const onQuestionOpened = (data: PlayerQuestionView) => {
+    useParticipantStore.getState().dispatch({
+      type: "QUESTION_OPEN",
+      payload: data,
+    });
+  };
+
+  const onRoundResult = (data: PlayerRoundResult) => {
+    useParticipantStore.getState().dispatch({
+      type: "ROUND_RESULT",
+      payload: data,
+    });
+  };
+
+  const onGameOver = (data: PlayerFinalResult) => {
+    useParticipantStore.getState().dispatch({
+      type: "GAME_OVER",
+      payload: data,
+    });
+  };
+
+  const onRoomClosed = () => {
+    clearStoredToken();
+    useParticipantStore.getState().dispatch({ type: "RESET_GAME" });
+  };
+
+  const onPlayerKicked = () => {
+    clearStoredToken();
+    useParticipantStore.getState().dispatch({ type: "RESET_GAME" });
+  };
+
+  socket.on("question:opened", onQuestionOpened);
+  socket.on("round:result", onRoundResult);
+  socket.on("game:over", onGameOver);
+  socket.on("room:closed", onRoomClosed);
+  socket.on("player:kicked", onPlayerKicked);
+
+  return () => {
+    socket.off("question:opened", onQuestionOpened);
+    socket.off("round:result", onRoundResult);
+    socket.off("game:over", onGameOver);
+    socket.off("room:closed", onRoomClosed);
+    socket.off("player:kicked", onPlayerKicked);
+  };
+};
+
+/* Funciones para emitir acciones hacia el backend */
+export const emitJoinRoom = (
+  pin: string,
+  nickname: string,
+): Promise<{ ok: true } | { ok: false; code: string; message: string }> => {
+  if (!socket.connected) {
+    socket.connect();
+  }
+
+  return new Promise((resolve) => {
+    const token = readStoredToken();
+    socket.timeout(ACK_TIMEOUT_MS).emit(
+      "player:join",
+      { pin, nickname, ...(token ? { token } : {}) },
+      (err: Error | null, response?: Ack<PlayerJoinResult>) => {
+        if (err || !response) {
+          resolve({ ok: false, code: "TIMEOUT", message: "No se pudo conectar con la sala. Intenta de nuevo." });
+          return;
+        }
+        if (response.ok) {
+          saveStoredToken(response.data.token);
+          hydrateFromSnapshot(response.data.room);
+          resolve({ ok: true });
+          return;
+        }
+        resolve({
+          ok: false,
+          code: response.error.code,
+          message: JOIN_ERROR_MESSAGES[response.error.code] ?? response.error.message ?? "No se pudo unir a la sala.",
+        });
+      },
+    );
+  });
+};
+
+export const emitResumeRoom = (): Promise<{ ok: true } | { ok: false; code: string; message: string }> => {
+  const token = readStoredToken();
+  if (!token) {
+    return Promise.resolve({ ok: false, code: "TOKEN_INVALID", message: JOIN_ERROR_MESSAGES.TOKEN_INVALID });
+  }
+  if (!socket.connected) {
+    socket.connect();
+  }
+
+  return new Promise((resolve) => {
+    socket.timeout(ACK_TIMEOUT_MS).emit(
+      "player:resume",
+      { token },
+      (err: Error | null, response?: Ack<PlayerJoinResult>) => {
+        if (err || !response) {
+          resolve({ ok: false, code: "TIMEOUT", message: "No se pudo reconectar con la sala." });
+          return;
+        }
+        if (response.ok) {
+          saveStoredToken(response.data.token);
+          hydrateFromSnapshot(response.data.room);
+          resolve({ ok: true });
+          return;
+        }
+        if (
+          response.error.code === "PLAYER_KICKED" ||
+          response.error.code === "ROOM_CLOSED" ||
+          response.error.code === "TOKEN_INVALID"
+        ) {
+          clearStoredToken();
+        }
+        resolve({
+          ok: false,
+          code: response.error.code,
+          message: JOIN_ERROR_MESSAGES[response.error.code] ?? response.error.message ?? "No se pudo reconectar.",
+        });
+      },
+    );
+  });
+};
+
+export const emitLeaveRoom = (): Promise<{ ok: true } | { ok: false; code: string }> => {
+  if (!socket.connected) {
+    clearStoredToken();
+    useParticipantStore.getState().dispatch({ type: "RESET_GAME" });
+    return Promise.resolve({ ok: true });
+  }
+
+  return new Promise((resolve) => {
+    socket.timeout(ACK_TIMEOUT_MS).emit(
+      "player:leave",
+      {},
+      (err: Error | null, response?: Ack<PlayerLeaveAck>) => {
+        if (err || !response) {
+          resolve({ ok: false, code: "TIMEOUT" });
+          return;
+        }
+        if (response.ok) {
+          clearStoredToken();
+          useParticipantStore.getState().dispatch({ type: "RESET_GAME" });
+          resolve({ ok: true });
+          return;
+        }
+        resolve({ ok: false, code: response.error.code });
+      },
+    );
+  });
+};
+
+export const emitSubmitAnswer = (optionId: string) => {
+  const state = useParticipantStore.getState();
+  if (state.status !== "pregunta" || !state.currentQuestion) return;
+
+  const { questionIndex } = state.currentQuestion;
+  socket.timeout(ACK_TIMEOUT_MS).emit(
+    "player:answer",
+    { questionIndex, optionId },
+    (err: Error | null, response?: Ack<PlayerAnswerAck>) => {
+      if (!err && response?.ok) {
+        useParticipantStore.getState().dispatch({
+          type: "SUBMIT_ANSWER",
+          payload: { optionId },
+        });
+      }
+    },
+  );
 };

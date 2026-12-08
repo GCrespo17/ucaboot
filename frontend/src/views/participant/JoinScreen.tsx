@@ -1,19 +1,19 @@
 import React, { useState } from 'react'; 
-import { useParticipantStore } from '../../model/participant/useParticipantStore';
+import { emitJoinRoom } from '../../model/realtime/socket';
 import { pinFromSearch } from '../../model/rooms/joinUrl';
 import  UcabootLogo  from "../../assets/Ucaboot.svg"; 
 import styles from './JoinScreen.module.css';
 
 export const JoinScreen: React.FC = () => { 
-    const dispatch = useParticipantStore((state) => state.dispatch); 
-    
     // El QR del lobby abre /jugar?pin=…: el PIN llega escrito y falta el apodo (HU-4.3)
     const [pin, setPin] = useState(() => pinFromSearch(window.location.search));
     const [nickname, setNickname] = useState(''); 
     const [error, setError] = useState<string | null>(null);
+    const [joining, setJoining] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (joining) return;
     const cleanPin = pin.trim();
     const cleanNickname = nickname.trim();
 
@@ -30,12 +30,12 @@ export const JoinScreen: React.FC = () => {
     }
 
     setError(null);
-
-    // Actualiza el store de Zustand con los datos ingresados
-    dispatch({
-      type: 'JOIN_ROOM',
-      payload: { pin: cleanPin, nickname: cleanNickname },
-    });
+    setJoining(true);
+    const result = await emitJoinRoom(cleanPin, cleanNickname);
+    setJoining(false);
+    if (!result.ok) {
+      setError(result.message);
+    }
   };
 
   return (
@@ -63,7 +63,7 @@ export const JoinScreen: React.FC = () => {
             <label className={styles.label}>Tu Apodo</label>
             <input
               type="text"
-              maxLength={15}
+              maxLength={20}
               placeholder="Ej: Pablo"
               value={nickname}
               onChange={(e) => setNickname(e.target.value)}
@@ -71,8 +71,8 @@ export const JoinScreen: React.FC = () => {
             />
           </div>
 
-          <button type="submit" className={styles.button}>
-            ¡Ingresar!
+          <button type="submit" className={styles.button} disabled={joining}>
+            {joining ? 'Ingresando...' : '¡Ingresar!'}
           </button>
         </form>
       </div>
