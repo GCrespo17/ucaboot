@@ -8,6 +8,9 @@ import { QuestionScreen } from './QuestionScreen';
 import { SubmittedScreen } from './SubmittedScreen'; 
 import { RoundResultScreen } from './RoundResultScreen'; 
 import { GameOverScreen } from './GameOverScreen';
+import { KickedScreen } from './KickedScreen';
+import { LeftScreen } from './LeftScreen';
+import { ReconnectingOverlay } from '../../components/participant/ReconnectingOverlay';
 
 import { ThemeProvider } from "../../components/Themes/ThemeProvider";
 import { BackgroundShapes } from '../../components/BackgroundShapes/BackgroundShapes';
@@ -17,9 +20,11 @@ export const ParticipantContainer: React.FC = () => {
     const { 
         status, 
         pin, 
+        currentQuestion,
         selectedOptionId, 
         lastRoundResult, 
         finalResult,
+        isReconnecting
     } = useParticipantStore();
 
     useEffect(() => { 
@@ -28,14 +33,40 @@ export const ParticipantContainer: React.FC = () => {
         socket.connect(); 
       } 
       setupParticipantSocketListeners(); 
+
+      socket.on('disconnect', (reason) => { 
+        const currentStatus = useParticipantStore.getState().status;
+        if (reason !== 'io client disconnect' && currentStatus !== 'abandonó' && currentStatus !== 'expulsado') { 
+          console.log('Desconectado del servidor, intentando reconectar...');
+          useParticipantStore.getState().dispatch({ type: 'SET_RECONNECTING', payload: true }); 
+        } 
+      });
+      
+      socket.on('connect', () => { 
+        useParticipantStore.getState().dispatch({ type: 'SET_RECONNECTING', payload: false }); 
+      });
       
       // Exponer la instancia de Zustand en window solo durante desarrollo 
       if (import.meta.env.DEV) { 
         (window as unknown as { useParticipantStore: typeof useParticipantStore }).useParticipantStore = useParticipantStore; 
       } 
+
+      return () => { 
+        socket.removeAllListeners('disconnect'); 
+        socket.removeAllListeners('connect'); 
+      };
     }, []);
 
     const renderCurrentView = () => { 
+
+    if (status === 'expulsado') { 
+      return <KickedScreen />; 
+    }
+
+    if (status === 'abandonó') { 
+      return <LeftScreen />; 
+    }
+
     // 1. Unirse (sin pin)
     if (status === 'esperando' && !pin) { 
         return<JoinScreen />;
@@ -51,13 +82,19 @@ export const ParticipantContainer: React.FC = () => {
       return (
         <QuestionScreen
           onSelectOption={(optionId) => emitSubmitAnswer(optionId)}
+          options={(currentQuestion as unknown as { options?: Array<{ id: string; label?: string }> })?.options}
         />
       );
     }
 
     // 4. Respuesta registrada
     if (status === 'respondí') {
-      return <SubmittedScreen selectedOption={selectedOptionId || undefined} />;
+      return (
+        <SubmittedScreen 
+          selectedOption={selectedOptionId || undefined}
+          options={(currentQuestion as unknown as { options?: Array<{ id: string; label?: string }> })?.options} 
+        />
+      );
     }
 
     // 5. Resultado de la ronda
@@ -90,6 +127,7 @@ export const ParticipantContainer: React.FC = () => {
     <ThemeProvider>
       <div className={styles.root}>
         <BackgroundShapes>
+          {isReconnecting && status !== 'abandonó' && status !== 'expulsado' && (<ReconnectingOverlay />)}
           {renderCurrentView()}
         </BackgroundShapes>
       </div>

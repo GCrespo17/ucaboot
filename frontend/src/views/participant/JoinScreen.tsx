@@ -1,24 +1,29 @@
-import React, { useState } from 'react'; 
-import { useParticipantStore } from '../../model/participant/useParticipantStore';
+import React, { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { pinFromSearch } from '../../model/rooms/joinUrl';
+import { emitJoinRoom } from '../../model/realtime/socket';
 import  UcabootLogo  from "../../assets/Ucaboot.svg"; 
 import styles from './JoinScreen.module.css';
 
 export const JoinScreen: React.FC = () => { 
-    const dispatch = useParticipantStore((state) => state.dispatch); 
     
-    // El QR del lobby abre /jugar?pin=…: el PIN llega escrito y falta el apodo (HU-4.3)
-    const [pin, setPin] = useState(() => pinFromSearch(window.location.search));
+    const [searchParams] = useSearchParams();
+    const [pin, setPin] = useState(() => { 
+      const pinParam = searchParams.get('pin'); 
+      if (pinParam) return pinParam; 
+      return pinFromSearch(window.location.search) || ''; 
+    });
     const [nickname, setNickname] = useState(''); 
     const [error, setError] = useState<string | null>(null);
 
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const cleanPin = pin.trim();
+    const cleanPin = pin.replace(/\D/g, '');
     const cleanNickname = nickname.trim();
 
     // Validación 1: El PIN debe tener exactamente 6 dígitos numéricos
-    if (!/^\d{6}$/.test(cleanPin)) {
+    if (cleanPin.length !== 6) {
       setError('El PIN debe ser un número de 6 dígitos.');
       return;
     }
@@ -31,10 +36,12 @@ export const JoinScreen: React.FC = () => {
 
     setError(null);
 
+    const newUrl = `${window.location.pathname}?pin=${cleanPin}`; 
+    window.history.replaceState({ path: newUrl }, '', newUrl);
+
     // Actualiza el store de Zustand con los datos ingresados
-    dispatch({
-      type: 'JOIN_ROOM',
-      payload: { pin: cleanPin, nickname: cleanNickname },
+    emitJoinRoom(cleanPin, cleanNickname, (backendError) => { 
+      setError(backendError); 
     });
   };
 
