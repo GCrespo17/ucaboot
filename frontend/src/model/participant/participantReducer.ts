@@ -1,3 +1,5 @@
+import type { EndReason, PlayerQuestionOption, RoundOutcome } from "../types/room";
+
 export type ParticipantStatus = 
     | 'esperando' // En el lobby tras ingresar PIN y apodo 
     | 'pregunta' // Pregunta activa en la pantalla del móvil 
@@ -7,14 +9,21 @@ export type ParticipantStatus =
     | 'expulsado' // Expulsado de la sala por el anfitrión
     | 'abandonó'; // Salida voluntaria de la sala
 
+    export type QuestionOption = PlayerQuestionOption;
+
     export interface QuestionData { 
         questionIndex: number; 
         totalQuestions: number; 
         timeLimit: number; 
         closesAt: number;
+        options?: PlayerQuestionOption[];
+        serverNow?: number;
+        answered?: boolean;
     } 
     
     export interface RoundResult { 
+        questionIndex?: number;
+        outcome?: RoundOutcome;
         isCorrect: boolean; 
         scoreGained: number; 
         totalScore: number; 
@@ -22,9 +31,11 @@ export type ParticipantStatus =
     } 
     
     export interface FinalResult { 
+        nickname?: string;
         totalScore: number; 
         finalRank: number; 
         totalPlayers: number; 
+        endReason?: EndReason;
     } 
     
     export interface ParticipantState { 

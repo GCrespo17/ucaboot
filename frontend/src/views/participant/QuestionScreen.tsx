@@ -1,37 +1,36 @@
-import React from 'react';
-import './QuestionScreen.css'; 
+import React from "react";
+import type { QuestionOption } from "../../model/participant/participantReducer";
+import "./QuestionScreen.css";
 
-interface OptionData { 
-  id: string; 
-  label?: string; 
+interface QuestionScreenProps {
+  options?: QuestionOption[];
+  onSelectOption: (optionId: string) => void;
 }
 
-interface QuestionScreenProps { 
-    onSelectOption: (optionId: string) => void; 
-    options?: Array<OptionData | string>;
-} 
+const DEFAULT_OPTIONS: QuestionOption[] = [
+  { id: "A", color: "red", shape: "triangle" },
+  { id: "B", color: "blue", shape: "diamond" },
+  { id: "C", color: "yellow", shape: "circle" },
+  { id: "D", color: "green", shape: "square" },
+];
 
-export const QuestionScreen: React.FC<QuestionScreenProps> = ({ onSelectOption, options = [],}) => {
+const SHAPE_SYMBOLS: Record<QuestionOption["shape"], string> = {
+  triangle: "▲",
+  diamond: "◆",
+  circle: "●",
+  square: "■",
+};
+
+export const QuestionScreen: React.FC<QuestionScreenProps> = ({ options, onSelectOption }) => {
+  const renderedOptions = options && options.length > 0 ? options : DEFAULT_OPTIONS;
+
   const handleTap = (optionId: string) => {
     // Feedback háptico en móviles
-    if (typeof window !== 'undefined' && navigator.vibrate) {
+    if (typeof window !== "undefined" && navigator.vibrate) {
       navigator.vibrate(50);
     }
     onSelectOption(optionId);
-    console.log(`Opción seleccionada: ${optionId}`);
   };
-
-  const getOptionId = (index: number, fallback: string): string => { 
-    if (!options || !options[index]) return fallback; 
-    const item = options[index]; 
-    if (typeof item === 'string') return item; 
-    return item.id || item.label || fallback; 
-  }; 
-  
-  const idRed = getOptionId(0, 'A'); 
-  const idBlue = getOptionId(1, 'B'); 
-  const idYellow = getOptionId(2, 'C'); 
-  const idGreen = getOptionId(3, 'D');
 
   return (
     <div className="question-container">
@@ -40,33 +39,15 @@ export const QuestionScreen: React.FC<QuestionScreenProps> = ({ onSelectOption, 
       </div>
 
       <div className="options-grid">
-        <button
-          className="btn-option option-red"
-          onClick={() => handleTap(idRed)}
-        >
-          <span className="shape triangle">▲</span>
-        </button>
-
-        <button
-          className="btn-option option-blue"
-          onClick={() => handleTap(idBlue)}
-        >
-          <span className="shape diamond">◆</span>
-        </button>
-
-        <button
-          className="btn-option option-yellow"
-          onClick={() => handleTap(idYellow)}
-        >
-          <span className="shape circle">●</span>
-        </button>
-
-        <button
-          className="btn-option option-green"
-          onClick={() => handleTap(idGreen)}
-        >
-          <span className="shape square">■</span>
-        </button>
+        {renderedOptions.map((option) => (
+          <button
+            key={option.id}
+            className={`btn-option option-${option.color}`}
+            onClick={() => handleTap(option.id)}
+          >
+            <span className={`shape ${option.shape}`}>{SHAPE_SYMBOLS[option.shape]}</span>
+          </button>
+        ))}
       </div>
     </div>
   );
