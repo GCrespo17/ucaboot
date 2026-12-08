@@ -1,22 +1,29 @@
 import type { ZodType } from "zod";
+import type { ErrorReporter } from "../../domain/ports/ErrorReporter.js";
 import type { Logger } from "../../domain/ports/Logger.js";
 import { AppError } from "../../services/errors.js";
 import type { Ack } from "../../views/events.js";
 
+export interface SocketHandlerDeps {
+  readonly logger: Logger;
+  readonly errorReporter?: ErrorReporter;
+  readonly event?: string;
+}
+
 // Wraps an event handler: validates the payload, runs it and always answers with an Ack
 export function handle<Payload, Data>(
-  logger: Logger,
+  deps: SocketHandlerDeps,
   schema: ZodType<Payload>,
   run: (payload: Payload) => Promise<Data>,
 ) {
   return async (payload: unknown, ack?: (response: Ack<Data>) => void): Promise<void> => {
-    const response = await toAck(logger, schema, run, payload);
+    const response = await toAck(deps, schema, run, payload);
     if (typeof ack === "function") ack(response);
   };
 }
 
 async function toAck<Payload, Data>(
-  logger: Logger,
+  deps: SocketHandlerDeps,
   schema: ZodType<Payload>,
   run: (payload: Payload) => Promise<Data>,
   payload: unknown,
@@ -31,7 +38,10 @@ async function toAck<Payload, Data>(
     if (error instanceof AppError) {
       return { ok: false, error: { code: error.code, message: error.message, details: error.details } };
     }
-    logger.error("unhandled socket error", { error: String(error) });
+    deps.logger.error("unhandled socket error", { error: String(error) });
+    deps.errorReporter?.captureException(error, {
+      tags: { transport: "socket", ...(deps.event ? { event: deps.event } : {}) },
+    });
     return { ok: false, error: { code: "INTERNAL", message: "Unexpected error" } };
   }
 }

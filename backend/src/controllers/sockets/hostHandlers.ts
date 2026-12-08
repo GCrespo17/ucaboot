@@ -11,7 +11,7 @@ export function registerHostHandlers(socket: GameSocket, container: Container): 
 
   socket.on(
     "host:watch",
-    handle(container.logger, hostWatchPayload, async ({ pin }) => {
+    handle({ logger: container.logger, errorReporter: container.errorReporter, event: "host:watch" }, hostWatchPayload, async ({ pin }) => {
       // The host id comes from the handshake, never from the payload
       const hostId = socket.data.hostId;
       if (!hostId) throw new AppError("UNAUTHORIZED");
@@ -26,7 +26,7 @@ export function registerHostHandlers(socket: GameSocket, container: Container): 
 
   socket.on(
     "host:kick",
-    handle(container.logger, hostKickPayload, async ({ pin, playerId }) => {
+    handle({ logger: container.logger, errorReporter: container.errorReporter, event: "host:kick" }, hostKickPayload, async ({ pin, playerId }) => {
       const hostId = socket.data.hostId;
       if (!hostId) throw new AppError("UNAUTHORIZED");
 
@@ -37,7 +37,7 @@ export function registerHostHandlers(socket: GameSocket, container: Container): 
 
   socket.on(
     "host:close",
-    handle(container.logger, hostClosePayload, async ({ pin }) => {
+    handle({ logger: container.logger, errorReporter: container.errorReporter, event: "host:close" }, hostClosePayload, async ({ pin }) => {
       const hostId = socket.data.hostId;
       if (!hostId) throw new AppError("UNAUTHORIZED");
 
@@ -50,7 +50,7 @@ export function registerHostHandlers(socket: GameSocket, container: Container): 
 
   socket.on(
     "host:start",
-    handle(container.logger, hostStartPayload, async ({ pin }) => {
+    handle({ logger: container.logger, errorReporter: container.errorReporter, event: "host:start" }, hostStartPayload, async ({ pin }) => {
       const hostId = socket.data.hostId;
       if (!hostId) throw new AppError("UNAUTHORIZED");
 
@@ -61,7 +61,7 @@ export function registerHostHandlers(socket: GameSocket, container: Container): 
 
   socket.on(
     "host:next",
-    handle(container.logger, hostNextPayload, async ({ pin, questionIndex }) => {
+    handle({ logger: container.logger, errorReporter: container.errorReporter, event: "host:next" }, hostNextPayload, async ({ pin, questionIndex }) => {
       const hostId = socket.data.hostId;
       if (!hostId) throw new AppError("UNAUTHORIZED");
 
@@ -77,6 +77,9 @@ export function registerHostHandlers(socket: GameSocket, container: Container): 
         container.logger.error("failed to handle host disconnect", {
           pin,
           error: error instanceof Error ? error.message : String(error),
+        });
+        container.errorReporter.captureException(error, {
+          tags: { transport: "socket", event: "disconnect" },
         });
       });
     }

@@ -1,6 +1,7 @@
 import type { Room, RoomCloseReason } from "../../src/domain/game/model/room.js";
 import type { EndReason } from "../../src/domain/history/gameRecord.js";
 import type { Clock } from "../../src/domain/ports/Clock.js";
+import type { ErrorContext, ErrorReporter } from "../../src/domain/ports/ErrorReporter.js";
 import type { GameNotifier } from "../../src/domain/ports/GameNotifier.js";
 import type { HostPresence } from "../../src/domain/ports/HostPresence.js";
 import type { IdGenerator } from "../../src/domain/ports/IdGenerator.js";
@@ -157,5 +158,18 @@ export class SilentLogger implements Logger {
 
   error(message: string): void {
     this.errors.push(message);
+  }
+}
+
+export class RecordingErrorReporter implements ErrorReporter {
+  readonly captured: { error: unknown; context?: ErrorContext }[] = [];
+  closed = false;
+
+  captureException(error: unknown, context?: ErrorContext): void {
+    this.captured.push({ error, context });
+  }
+
+  async close(): Promise<void> {
+    this.closed = true;
   }
 }

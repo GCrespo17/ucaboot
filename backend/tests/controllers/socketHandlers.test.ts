@@ -22,7 +22,7 @@ import type {
   SocketData,
 } from "../../src/views/events.js";
 import { T0, makeLobby, makeStartedRoom } from "../domain/fixtures.js";
-import { FakeClock, ManualScheduler, RecordingHistory, RecordingNotifier, SequenceIdGenerator, SilentLogger } from "../services/fakes.js";
+import { FakeClock, ManualScheduler, RecordingErrorReporter, RecordingHistory, RecordingNotifier, SequenceIdGenerator, SilentLogger } from "../services/fakes.js";
 
 type Handler = (payload: unknown, ack?: (response: Ack<unknown>) => void) => Promise<void> | void;
 
@@ -133,6 +133,7 @@ function buildTestContainer() {
   const fakeIo = createFakeIo();
   const clock = new FakeClock(T0);
   const logger = new SilentLogger();
+  const errorReporter = new RecordingErrorReporter();
   const ids = new SequenceIdGenerator();
   const lock = new InMemoryRoomLock();
   const scheduler = new ManualScheduler();
@@ -157,6 +158,7 @@ function buildTestContainer() {
   const container = {
     clock,
     logger,
+    errorReporter,
     ids,
     lock,
     scheduler,
@@ -168,7 +170,7 @@ function buildTestContainer() {
     joinAttempts,
   } as unknown as Container;
 
-  return { container, fakeIo, clock, rooms, scheduler, notifier };
+  return { container, fakeIo, clock, rooms, scheduler, notifier, errorReporter };
 }
 
 describe("socket handlers (HU-6.1 FA4 & HU-6.2)", () => {
@@ -499,5 +501,32 @@ describe("socket handlers (HU-6.1 FA4 & HU-6.2)", () => {
     registerHostHandlers(hostTab3.socket, container);
     await hostTab3.invoke<HostRoomSnapshot>("host:watch", { pin: "123456" });
     expect(scheduler.has("hostAbsence:123456")).toBe(false);
+  });
+
+  it("no reporta errores esperados de validación ni AppError en sockets, pero sí excepciones inesperadas", async () => {
+    const { container, fakeIo, rooms, errorReporter } = buildTestContainer();
+
+    const hostSocket = createFakeSocket({ hostId: "host1" }, fakeIo);
+    registerHostHandlers(hostSocket.socket, container);
+
+    // Invalid payload -> VALIDATION_ERROR, not reported
+    const invalidAck = await hostSocket.invoke<HostRoomSnapshot>("host:watch", { pin: 123 });
+    expect(invalidAck.ok).toBe(false);
+
+    // Non-existent room -> AppError ROOM_NOT_FOUND, not reported
+    const notFoundAck = await hostSocket.invoke<HostRoomSnapshot>("host:watch", { pin: "999999" });
+    expect(notFoundAck.ok).toBe(false);
+    expect(errorReporter.captured).toHaveLength(0);
+
+    // Unexpected error inside store -> INTERNAL ack and reported with socket event tag
+    rooms.get = async () => {
+      throw new Error("redis connection lost");
+    };
+    const internalAck = await hostSocket.invoke<HostRoomSnapshot>("host:watch", { pin: "123456" });
+    expect(internalAck).toEqual({ ok: false, error: { code: "INTERNAL", message: "Unexpected error" } });
+    expect(errorReporter.captured).toHaveLength(1);
+    expect(errorReporter.captured[0]?.context).toEqual({
+      tags: { transport: "socket", event: "host:watch" },
+    });
   });
 });

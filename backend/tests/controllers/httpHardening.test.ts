@@ -8,7 +8,8 @@ import { errorHandler } from "../../src/controllers/rest/errorHandler.js";
 import { healthRouter, type HealthCheck } from "../../src/controllers/rest/routes/health.js";
 import type { Logger } from "../../src/domain/ports/Logger.js";
 import { FixedWindowLimiter } from "../../src/infra/rateLimit/fixedWindowLimiter.js";
-import { FakeClock } from "../services/fakes.js";
+import { AppError } from "../../src/services/errors.js";
+import { FakeClock, RecordingErrorReporter } from "../services/fakes.js";
 
 const silentLogger: Logger = { info: () => {}, error: () => {} };
 
@@ -118,5 +119,51 @@ describe("healthRouter", () => {
     const body = await res.json();
     expect(body).toEqual({ ok: false, checks: { database: "down" } });
     expect(JSON.stringify(body)).not.toContain("password");
+  });
+});
+
+describe("errorHandler error reporting", () => {
+  it("debe reportar errores inesperados (500) con transporte http", async () => {
+    const reporter = new RecordingErrorReporter();
+    const app = express();
+    app.get("/boom", () => {
+      throw new Error("unexpected db failure");
+    });
+    app.use(errorHandler(silentLogger, reporter));
+
+    const res = await fetch(`${await serve(app)}/boom`);
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: "INTERNAL", message: "Unexpected error" });
+    expect(reporter.captured).toHaveLength(1);
+    expect(reporter.captured[0]?.context).toEqual({
+      tags: { transport: "http", method: "GET" },
+      extra: { path: "/boom" },
+    });
+  });
+
+  it("no debe reportar AppError ni JSON malformado", async () => {
+    const reporter = new RecordingErrorReporter();
+    const app = express();
+    app.use(express.json({ limit: "1kb" }));
+    app.post("/expected", () => {
+      throw new AppError("QUIZ_NOT_FOUND", "Not found");
+    });
+    app.use(errorHandler(silentLogger, reporter));
+    const url = await serve(app);
+
+    const notFound = await fetch(`${url}/expected`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({}),
+    });
+    expect(notFound.status).toBe(404);
+
+    const badJson = await fetch(`${url}/expected`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{bad",
+    });
+    expect(badJson.status).toBe(400);
+    expect(reporter.captured).toHaveLength(0);
   });
 });

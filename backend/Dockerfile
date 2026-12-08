@@ -19,4 +19,4 @@ COPY package*.json ./
 RUN npm ci --omit=dev
 COPY --from=build /app/dist ./dist
 COPY drizzle ./drizzle
-CMD ["node", "dist/server.js"]
+CMD ["node", "--import", "./dist/infra/observability/instrument.js", "dist/server.js"]

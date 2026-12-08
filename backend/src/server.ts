@@ -48,6 +48,13 @@ async function shutdown(signal: string): Promise<void> {
       reason: error instanceof Error ? error.message : String(error),
     });
   }
+  try {
+    await container.errorReporter.close(2000);
+  } catch (error) {
+    logger.error("failed to flush error reporter", {
+      reason: error instanceof Error ? error.message : String(error),
+    });
+  }
 }
 
 process.on("SIGTERM", () => void shutdown("SIGTERM"));

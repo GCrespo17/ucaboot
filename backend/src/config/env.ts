@@ -22,6 +22,15 @@ const schema = z.object({
   STORAGE_DIR: z.string().min(1).default("/tmp/ucaboot-files"),
   SUPABASE_SERVICE_ROLE_KEY: z.string().default(""),
   SUPABASE_STORAGE_BUCKET: z.string().default(""),
+  // Optional Sentry observability; empty DSN disables reporting (local dev / tests).
+  SENTRY_DSN: z.union([z.string().url(), z.literal("")]).default(""),
+  SENTRY_ENVIRONMENT: z
+    .string()
+    .optional()
+    .transform((value) => value?.trim() || "development"),
+  SENTRY_TRACES_SAMPLE_RATE: z.coerce.number().min(0).max(1).default(0),
+  SENTRY_RELEASE: z.string().default(""),
+  RENDER_GIT_COMMIT: z.string().default(""),
 });
 
 export const env = schema.parse(process.env);
