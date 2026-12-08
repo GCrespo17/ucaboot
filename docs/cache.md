@@ -20,13 +20,13 @@ Todo cuelga de un prefijo `ucaboot:` para no chocar con otras aplicaciones que c
 | Clave | Valor | Vencimiento |
 | --- | --- | --- |
 | `ucaboot:room:<pin>` | La `Room` completa en JSON | 2 h con la sala abierta; 30 min con la sala terminada |
-| `ucaboot:host:<hostId>` | PIN de la sala abierta del anfitrión | 2 h, renovado en cada escritura |
-| `ucaboot:token:<token>` | `{ status, pin, playerId, roomCreatedAt }` | El mismo de la sala |
-| `ucaboot:lock:<clave>` | Token aleatorio del dueño del lock | 5 s |
+| `ucaboot:host:<hostId>:open` | PIN de la sala abierta del anfitrión | 2 h, renovado en cada escritura |
+| `ucaboot:token:<token>` | `{ status, pin, playerId, roomCreatedAt }` | `active`: el de la sala; `kicked` y `roomClosed`: 30 min |
+| `ucaboot:lock:pin:<pin>` / `ucaboot:lock:host:<hostId>` | Token aleatorio del dueño del lock | 5 s |
 
 Los dos vencimientos tienen sentido distinto. **2 horas** es el techo de una partida: una sala olvidada no queda para siempre. **30 minutos** es lo que sobrevive una sala terminada, tiempo de sobra para que el podio y la tabla final la lean; el historial ya está en Postgres.
 
-`host:<hostId>` evita recorrer todas las salas para responder "¿este anfitrión tiene una partida abierta?", que es lo que usa el bloqueo de edición (HU-2.9) y la comprobación de HU-4.7.
+`host:<hostId>:open` evita recorrer todas las salas para responder "¿este anfitrión tiene una partida abierta?", que es lo que usa el bloqueo de edición (HU-2.9) y la comprobación de HU-4.7.
 
 El puntero `host:` se borra cuando la sala deja de estar abierta. El borrado no es un `DEL` a secas: se hace con un script Lua que sólo borra si el valor sigue siendo ese PIN (`DELETE_IF_MATCH`). Sin esa comparación, un cierre lento podría borrar el puntero de una sala nueva del mismo anfitrión.
 
@@ -54,7 +54,7 @@ Hay que decirlo sin adornos: después del cambio, **Redis es una dependencia dur
 - **Con el servidor ya arriba:** las operaciones de sala fallan con error y el participante ve que no puede continuar. La partida queda donde estaba.
 - **Datos durables:** nada se corrompe. El historial, los cuestionarios y las cuentas siguen en Postgres, y `/api/health` reporta `redis: down` para que el monitoreo lo detecte.
 
-La prueba está en producción: `GET /api/health` responde `{"ok":true,"checks":{"database":"up","redis":"up"}}`.
+La prueba está en producción: `GET https://ucaboot.onrender.com/api/health` responde `{"ok":true,"checks":{"database":"up","redis":"up"}}`.
 
 Los **límites de abuso siguen en memoria** de cada instancia; no se movieron a Redis. Con una sola instancia son exactos. Con varias, el límite efectivo se multiplica por la cantidad de instancias (está anotado en `docs/seguridad.md`). Si algún día se mueven, la decisión ya está tomada: un fallo de Redis no debe convertir una caída en un bloqueo total, así que el límite general debe fallar abierto y el de PIN fallidos caer al contador en memoria.
 
@@ -80,4 +80,4 @@ El costo por evento es una ida y vuelta a Redis, del orden de un milisegundo en 
 | Adaptador de Socket.IO y afinidad de sesión | Pendiente, sólo hace falta al escalar |
 | Contadores de abuso en Redis | Pendiente, sólo hace falta al escalar |
 
-La caché está implementada y corriendo. Lo que queda no es "tener caché": es poder multiplicar instancias sin romper el juego, y eso está descrito en `docs/escalabilidad.md`.
+La caché está implementada y corriendo. Lo que queda no es "tener caché": es poder multiplicar instancias sin romper el juego. Los pasos concretos son el adaptador de Socket.IO con afinidad de sesión y mover los contadores de abuso a Redis.
