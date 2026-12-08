@@ -515,6 +515,11 @@ Las cadenas de conexión (`DATABASE_URL`, `REDIS_URL`, `SUPABASE_URL`) no van en
 
 `CORS_ORIGINS` (backend), `VITE_API_URL` y `VITE_SUPABASE_URL` (frontend) son opcionales: solo hacen falta si el frontend, el backend y Supabase quedan en dominios distintos. En local no se usan.
 
+Para observabilidad opcional con **Sentry** (plan gratuito en Render y Vercel), deja las variables sin definir en local. En la nube:
+
+- **Backend (Render):** `SENTRY_DSN`, `SENTRY_ENVIRONMENT=production` y `SENTRY_TRACES_SAMPLE_RATE=0.1` (o `0` si solo quieres errores). Render inyecta `RENDER_GIT_COMMIT` automáticamente para el `release`, y `/api/health` se excluye del muestreo de trazas para no consumir cuota.
+- **Frontend (Vercel):** `VITE_SENTRY_DSN`, `VITE_SENTRY_ENVIRONMENT=production` y `VITE_SENTRY_TRACES_SAMPLE_RATE=0.1`. Opcionalmente, `SENTRY_AUTH_TOKEN`, `SENTRY_ORG` y `SENTRY_PROJECT` (secretos de build, sin prefijo `VITE_`) suben *sourcemaps* ocultos y los eliminan de `dist/`.
+
 ### Solución de problemas
 
 | Síntoma | Causa y solución |
