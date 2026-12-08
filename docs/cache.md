@@ -1,6 +1,6 @@
 # Ucaboot · Caché
 
-Qué estado vive en memoria, qué va a vivir en Redis, con qué claves y por cuánto tiempo, y qué pasa si Redis no responde. Es la justificación que pide el corte 2, escrita sobre el código que hay hoy.
+Qué estado es efímero, cómo se guarda en Redis, con qué claves y vencimientos, qué garantiza y qué pasa si Redis no responde. Describe lo que corre hoy en producción, no un plan.
 
 ---
 
@@ -9,90 +9,75 @@ Qué estado vive en memoria, qué va a vivir en Redis, con qué claves y por cu�
 | Estado | Dónde vive | Cuánto dura | Se puede perder |
 | --- | --- | --- | --- |
 | Cuentas, cuestionarios, preguntas, imágenes (URL) e historial | Postgres | Para siempre | No |
-| Sala en juego: PIN, participantes, ronda actual, respuestas y puntaje parcial | Memoria del proceso | Mientras dura la partida | Sí, como máximo se pierde la partida en curso |
+| Sala en juego: PIN, participantes, ronda, respuestas y puntaje parcial | Redis | Mientras dura la partida | Sí, como máximo la partida en curso |
 
-La regla que ordena todo lo demás: **Redis nunca es la fuente de verdad**. Si se cae, se pierde la partida en curso y nada más. El historial se escribe en Postgres al llegar a la pantalla final, así que una sala perdida no deja datos a medias.
+La regla que ordena todo lo demás: **Redis no es la fuente de verdad**. El historial se escribe en Postgres al llegar a la pantalla final, así que una sala perdida no deja datos a medias.
 
-## 2. Hoy: la sala vive en la memoria del proceso
+## 2. Claves y vencimientos
 
-`InMemoryRoomStateStore` mantiene dos mapas:
+Todo cuelga de un prefijo `ucaboot:` para no chocar con otras aplicaciones que compartan la instancia.
 
-- `pin → Room`: el estado completo de la sala.
-- `token del participante → { pin, playerId }`: para reconocer a quien vuelve a conectarse.
-
-`get` y `save` copian con `structuredClone` en los dos sentidos, así el servicio nunca muta el estado guardado por accidente.
-
-Tres consecuencias, todas reales hoy:
-
-1. **Un reinicio del backend pierde las salas abiertas.** El participante recibe `PIN_NOT_FOUND` y tiene que volver a entrar.
-2. **Con más de una instancia, el sistema se rompe.** Un participante puede caer en un proceso que no conoce su sala.
-3. **Los contadores de los límites también son por instancia**, y un reinicio los pone en cero (ver `docs/seguridad.md` §3).
-
-Además, la corrección del juego no depende del almacenamiento sino del **lock por PIN** (`InMemoryRoomLock`), que serializa empezar, responder y avanzar para la misma sala. Que una respuesta cuente una sola vez sale de ahí, no de una operación atómica del almacén.
-
-## 3. Destino: Redis
-
-El servicio `redis:7` ya está en `docker-compose.yml` y `REDIS_URL` ya es obligatoria en `env.ts`, pero el contenedor todavía instancia `InMemoryRoomStateStore`. Cambiar el cableado en `container.ts` es el trabajo pendiente.
-
-### Claves
-
-| Clave | Valor | Operación que la crea |
+| Clave | Valor | Vencimiento |
 | --- | --- | --- |
-| `room:<pin>` | JSON de la `Room` | `SET NX` al crear la sala |
-| `player:<token>` | `{ pin, playerId }` | dentro de la misma escritura de la sala |
-| `host:<hostId>` | PIN de la sala abierta | al crear la sala; se borra al terminar |
-| `lock:<pin>` | token del dueño del lock | `SET NX PX 5000` |
+| `ucaboot:room:<pin>` | La `Room` completa en JSON | 2 h con la sala abierta; 30 min con la sala terminada |
+| `ucaboot:host:<hostId>` | PIN de la sala abierta del anfitrión | 2 h, renovado en cada escritura |
+| `ucaboot:token:<token>` | `{ status, pin, playerId, roomCreatedAt }` | El mismo de la sala |
+| `ucaboot:lock:<clave>` | Token aleatorio del dueño del lock | 5 s |
 
-`insertIfAbsent` se traduce directo a `SET NX`: si el PIN ya existe, la creación falla y se genera otro. Esa es la misma garantía que hoy da el `Map`, pero válida entre instancias.
+Los dos vencimientos tienen sentido distinto. **2 horas** es el techo de una partida: una sala olvidada no queda para siempre. **30 minutos** es lo que sobrevive una sala terminada, tiempo de sobra para que el podio y la tabla final la lean; el historial ya está en Postgres.
 
-`host:<hostId>` existe para que `findOpenByHost` no tenga que recorrer todas las salas. Hoy el `Map` se recorre entero, lo cual es aceptable con pocas salas y no lo es con muchas.
+`host:<hostId>` evita recorrer todas las salas para responder "¿este anfitrión tiene una partida abierta?", que es lo que usa el bloqueo de edición (HU-2.9) y la comprobación de HU-4.7.
 
-### Vencimiento e invalidación
+El puntero `host:` se borra cuando la sala deja de estar abierta. El borrado no es un `DEL` a secas: se hace con un script Lua que sólo borra si el valor sigue siendo ese PIN (`DELETE_IF_MATCH`). Sin esa comparación, un cierre lento podría borrar el puntero de una sala nueva del mismo anfitrión.
 
-- **TTL de 2 horas** sobre `room:<pin>` y `player:<token>`, renovado en cada `save`. Una partida nunca dura eso, y una sala olvidada no queda para siempre.
-- **Al cerrar la sala** (`final` o cierre por ausencia del anfitrión) se borra `host:<hostId>`, para que el anfitrión pueda abrir otra. La sala se deja vencer por TTL: el podio y la tabla final todavía la leen.
-- **Al borrar un cuestionario** no hay nada que invalidar: la sala guarda una copia propia del cuestionario desde que empieza, y el historial otra copia desde que termina.
+## 3. Qué garantiza
 
-### Lo que no se cachea
+**Un PIN no se repite.** `insertIfAbsent` usa `SET NX EX`: si el PIN ya existe, la escritura no ocurre y el servicio genera otro. Es la misma garantía que daba el `Map` en memoria, pero válida entre instancias.
 
-Los cuestionarios y las preguntas se leen siempre de Postgres. Son filas chicas, se editan mientras el anfitrión trabaja y una lectura vieja mostraría un cuestionario que ya cambió. El único "cacheo" intencional es la copia del cuestionario dentro de la sala al comenzar: eso no es una optimización, es la regla del juego —editar el cuestionario no cambia una partida en curso.
+**Una respuesta cuenta una sola vez.** Esto no lo da Redis solo, lo da el **lock por PIN** (`RedisRoomLock`): `SET NX PX 5000` con un token aleatorio de dueño, reintento cada 20 ms hasta 5 s, y liberación con un script Lua que sólo borra si el token coincide. Sin esa comparación, un proceso que se demora podría liberar el lock de otro. Toda la secuencia de una sala —empezar, responder, revelar, avanzar— pasa por ahí, así que dos peticiones simultáneas se serializan.
 
-## 4. Si Redis deja de responder
+**Las escrituras son atómicas.** `save` agrupa en un `MULTI` la sala, el puntero del anfitrión, los tokens de los participantes y el cambio de token (expulsión, abandono o cierre). Si el proceso se cae a mitad, no queda un puntero apuntando a una sala que no existe o un participante expulsado que puede volver a entrar.
 
-| Operación | Qué ve el usuario | Qué se conserva |
-| --- | --- | --- |
-| Crear o unirse a una sala | Error explícito; se puede reintentar | Cuentas y cuestionarios |
-| Responder o avanzar | Error explícito; la partida queda donde estaba | Lo ya guardado en Postgres |
-| Historial y detalle de partidas | Funciona igual | Todo: sale de Postgres |
+**Reconectar no confunde partidas.** El token guarda `roomCreatedAt`, y el PIN puede reutilizarse en otra sala. Al reconectar, si la fecha de creación no coincide, el participante recibe `roomClosed` en lugar de entrar a una partida ajena que casualmente usa su PIN viejo.
 
-La regla de diseño es que **Redis caído degrada, no corrompe**: ninguna escritura durable depende de Redis.
+## 4. Lo que no está en Redis
 
-Los límites de abuso merecen una decisión aparte, porque el instinto de "si Redis falla, bloqueo todo" convierte una caída de Redis en una caída total del servicio:
+Los cuestionarios y las preguntas se leen siempre de Postgres: son filas chicas, se editan mientras el anfitrión trabaja y una lectura vieja mostraría un cuestionario que ya cambió.
 
-- El límite general por IP y el de creación de salas **fallan abiertos**: sin Redis no se limita, se registra en el log y se sigue atendiendo.
-- El límite de PIN fallidos **cae al contador en memoria** de la instancia. Se pierde precisión entre instancias, pero no se abre la puerta a adivinar PINs ni se bloquea a un salón entero.
+La única copia intencional es la del cuestionario dentro de la sala al comenzar. Eso no es una optimización: es la regla del juego. Editar el cuestionario no cambia una partida en curso, y el historial guarda su propia copia al terminar.
 
-## 5. Qué cambia al escalar
+## 5. Si Redis no responde
 
-Con una sola instancia no hace falta nada más. Con varias:
+Hay que decirlo sin adornos: después del cambio, **Redis es una dependencia dura del juego**.
 
-1. El estado de las salas va a Redis (esta sección).
-2. El lock por PIN pasa a ser distribuido: `SET lock:<pin> <token> NX PX 5000`, y al liberar se compara el token antes de borrar, para no soltar el lock de otro.
-3. Socket.IO necesita `@socket.io/redis-adapter` y afinidad de sesión, o forzar el transporte `websocket`. Sin eso, un evento emitido en una instancia no llega a los clientes conectados a otra.
-4. Los contadores de los límites pasan a `INCR` + `EXPIRE`.
+- **Al arrancar:** `server.ts` hace `await redis.connect()`. Si Redis no está, el proceso no levanta. No hay vuelta a memoria automática, y es deliberado: un backend que arranca en modo degradado sin avisar es peor que uno que falla fuerte.
+- **Con el servidor ya arriba:** las operaciones de sala fallan con error y el participante ve que no puede continuar. La partida queda donde estaba.
+- **Datos durables:** nada se corrompe. El historial, los cuestionarios y las cuentas siguen en Postgres, y `/api/health` reporta `redis: down` para que el monitoreo lo detecte.
 
-El costo es una ida y vuelta a Redis por evento de juego, del orden de un milisegundo en la misma región. Es barato comparado con la alternativa, que es no poder escalar.
+La prueba está en producción: `GET /api/health` responde `{"ok":true,"checks":{"database":"up","redis":"up"}}`.
 
-## 6. Estado actual
+Los **límites de abuso siguen en memoria** de cada instancia; no se movieron a Redis. Con una sola instancia son exactos. Con varias, el límite efectivo se multiplica por la cantidad de instancias (está anotado en `docs/seguridad.md`). Si algún día se mueven, la decisión ya está tomada: un fallo de Redis no debe convertir una caída en un bloqueo total, así que el límite general debe fallar abierto y el de PIN fallidos caer al contador en memoria.
+
+## 6. Qué falta para escalar
+
+Con una instancia, lo que hay alcanza. Para correr varias:
+
+1. **`@socket.io/redis-adapter` y afinidad de sesión**, o forzar el transporte `websocket`. Sin eso, un evento emitido en una instancia no llega a los clientes conectados a otra: el juego se ve congelado para la mitad de la sala.
+2. **Llevar los contadores de abuso a Redis** con `INCR` + `EXPIRE`.
+3. **Revisar el TTL del lock** con más carga: 5 s alcanza para una operación de sala, pero conviene medirlo antes de subir instancias.
+
+El costo por evento es una ida y vuelta a Redis, del orden de un milisegundo en la misma región.
+
+## 7. Estado actual
 
 | Pieza | Estado |
 | --- | --- |
-| Servicio Redis en `docker-compose.yml` | Hecho |
-| `REDIS_URL` obligatoria en la configuración | Hecho |
-| Interfaz `RoomStateStore` desacoplada del almacén | Hecho |
-| `InMemoryRoomStateStore` | Hecho, es lo que corre hoy |
-| `RedisRoomStateStore` y cableado en `container.ts` | **Pendiente** |
-| Lock distribuido por PIN | **Pendiente** |
-| Adaptador de Socket.IO y afinidad de sesión | **Pendiente**, solo hace falta al escalar |
+| `RedisRoomStateStore` con TTL por fase | Hecho |
+| `RedisRoomLock` distribuido con liberación segura | Hecho |
+| Puntero de sala abierta por anfitrión | Hecho |
+| Tokens con estado (`active`, `kicked`, `roomClosed`) y `roomCreatedAt` | Hecho |
+| Health check de Redis integrado en `/api/health` | Hecho |
+| Adaptador de Socket.IO y afinidad de sesión | Pendiente, sólo hace falta al escalar |
+| Contadores de abuso en Redis | Pendiente, sólo hace falta al escalar |
 
-Mientras el punto 5 siga pendiente, la respuesta honesta en la defensa es que la caché está **justificada y preparada, no implementada**: la interfaz, la configuración y el servicio existen, y el cambio está acotado a un archivo de infraestructura y una línea del contenedor.
+La caché está implementada y corriendo. Lo que queda no es "tener caché": es poder multiplicar instancias sin romper el juego, y eso está descrito en `docs/escalabilidad.md`.
