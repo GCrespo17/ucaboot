@@ -3,6 +3,7 @@ import pino from 'pino';
 
 export const logger = pino({ 
     level: process.env.LOG_LEVEL || 'info', 
+    timestamp: pino.stdTimeFunctions.isoTime,
     redact: ['req.headers.authorization', 'req.body.password', 'req.body.email'], 
 }); 
 export const requestLogger = (req: Request, res: Response, next: NextFunction) => { 
