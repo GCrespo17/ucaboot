@@ -1,5 +1,6 @@
 import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useEffect, type ReactNode } from "react";
+import { captureFrontendError } from "../lib/observability";
 import { ApiError } from "../model/api/http";
 import { signOut } from "../model/auth/authService";
 import { useSession } from "../model/auth/session";
@@ -8,6 +9,7 @@ import { useSession } from "../model/auth/session";
 // y RequireHost saca al anfitrión de sus pantallas.
 function handleApiError(error: unknown) {
   if (error instanceof ApiError && error.status === 401) void signOut();
+  captureFrontendError(error, { source: "react-query" });
 }
 
 // Los datos del servidor (cuestionarios, historial) pasan por TanStack Query.

@@ -9,6 +9,10 @@ interface ImportMetaEnv {
   // Supabase project's anon key (locally any value works)
   // Sin ella la app carga, pero el inicio de sesión queda deshabilitado
   readonly VITE_SUPABASE_ANON_KEY?: string;
+  // Optional Sentry observability (unset in local dev)
+  readonly VITE_SENTRY_DSN?: string;
+  readonly VITE_SENTRY_ENVIRONMENT?: string;
+  readonly VITE_SENTRY_TRACES_SAMPLE_RATE?: string;
 }
 
 interface ImportMeta {
