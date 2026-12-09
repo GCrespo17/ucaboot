@@ -508,12 +508,18 @@ La aplicación queda en la misma URL, http://localhost:8080. Para volver a desar
 | `SUPABASE_ANON_KEY` | Clave pública del proyecto de Supabase. En local cualquier valor sirve | Valor de desarrollo |
 | `SMTP_PORT` | Puerto SMTP de Mailpit | `1025` |
 | `MAILPIT_UI_PORT` | Interfaz web de Mailpit | `8025` |
+| `SPOTLIGHT_PORT` | Interfaz local de Sentry Spotlight (solo en desarrollo) | `8969` |
 
 Si `.env.example` cambia (por ejemplo, tras un `git pull` que agrega variables), vuelve a copiarlo a `.env` **antes** de cualquier comando de `docker compose`, incluido `down`.
 
 Las cadenas de conexión (`DATABASE_URL`, `REDIS_URL`, `SUPABASE_URL`) no van en `.env`: `docker-compose.yml` las arma a partir de estas variables.
 
 `CORS_ORIGINS` (backend), `VITE_API_URL` y `VITE_SUPABASE_URL` (frontend) son opcionales: solo hacen falta si el frontend, el backend y Supabase quedan en dominios distintos. En local no se usan.
+
+Para observabilidad opcional con **Sentry** (plan gratuito en Render y Vercel), deja las variables sin definir en local. En desarrollo local (`make up`), `docker-compose.override.yml` levanta **Spotlight** en `http://localhost:8969` para inspeccionar errores y trazas del backend y frontend sin necesidad de un DSN. En la nube:
+
+- **Backend (Render):** `SENTRY_DSN`, `SENTRY_ENVIRONMENT=production` y `SENTRY_TRACES_SAMPLE_RATE=0.1` (o `0` si solo quieres errores). Render inyecta `RENDER_GIT_COMMIT` automáticamente para el `release`, y `/api/health` se excluye del muestreo de trazas para no consumir cuota.
+- **Frontend (Vercel):** `VITE_SENTRY_DSN`, `VITE_SENTRY_ENVIRONMENT=production` y `VITE_SENTRY_TRACES_SAMPLE_RATE=0.1`. Opcionalmente, `SENTRY_AUTH_TOKEN`, `SENTRY_ORG` y `SENTRY_PROJECT` (secretos de build, sin prefijo `VITE_`) suben *sourcemaps* ocultos y los eliminan de `dist/`.
 
 ### Solución de problemas
 

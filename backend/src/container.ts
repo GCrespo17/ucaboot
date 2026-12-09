@@ -1,12 +1,16 @@
 import type { Clock } from "./domain/ports/Clock.js";
+import type { ErrorReporter } from "./domain/ports/ErrorReporter.js";
 import type { IdGenerator } from "./domain/ports/IdGenerator.js";
 import type { Logger } from "./domain/ports/Logger.js";
+import type { Tracer } from "./domain/ports/Tracer.js";
 import type { QuizRepository } from "./domain/ports/QuizRepository.js";
 import type { RoomLock } from "./domain/ports/RoomLock.js";
 import type { RoomStateStore } from "./domain/ports/RoomStateStore.js";
 import type { Scheduler } from "./domain/ports/Scheduler.js";
 import { CryptoIdGenerator } from "./infra/ids/cryptoIdGenerator.js";
 import { ConsoleLogger } from "./infra/logging/consoleLogger.js";
+import { buildErrorReporter } from "./infra/observability/buildErrorReporter.js";
+import { buildTracer } from "./infra/observability/buildTracer.js";
 import { buildFileStorage } from "./infra/storage/buildStorage.js";
 import { DrizzleGameHistory } from "./infra/repositories/drizzleGameHistory.js";
 import { DrizzleQuizRepository } from "./infra/repositories/drizzleQuizRepository.js";
@@ -35,9 +39,11 @@ import { RoomService } from "./services/roomService.js";
 // The remaining services are wired here as later steps add them.
 export function buildContainer(io: GameServer, redis: RedisClient, logger: Logger = new ConsoleLogger()) {
   const clock: Clock = new SystemClock();
+  const errorReporter: ErrorReporter = buildErrorReporter();
+  const tracer: Tracer = buildTracer();
   const ids: IdGenerator = new CryptoIdGenerator();
   const lock: RoomLock = new RedisRoomLock(redis, { logger });
-  const scheduler: Scheduler = new TimeoutScheduler({ clock, logger });
+  const scheduler: Scheduler = new TimeoutScheduler({ clock, logger, errorReporter });
   const quizStore = new DrizzleQuizRepository();
   const quizzes: QuizRepository = quizStore;
   const rooms: RoomStateStore = new RedisRoomStateStore(redis);
@@ -78,6 +84,8 @@ export function buildContainer(io: GameServer, redis: RedisClient, logger: Logge
   return {
     clock,
     logger,
+    errorReporter,
+    tracer,
     ids,
     lock,
     scheduler,

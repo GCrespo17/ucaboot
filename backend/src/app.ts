@@ -36,7 +36,7 @@ export function createApp(container: Container) {
   app.use("/api/quizzes", quizzesRouter(container));
   app.use("/api/games", gamesRouter(container));
   app.use("/api/rooms", roomsRouter(container));
-  app.use(errorHandler(container.logger));
+  app.use(errorHandler(container.logger, container.errorReporter));
 
   return app;
 }

@@ -22,7 +22,7 @@ import type {
   SocketData,
 } from "../../src/views/events.js";
 import { T0, makeLobby, makeStartedRoom } from "../domain/fixtures.js";
-import { FakeClock, ManualScheduler, RecordingHistory, RecordingNotifier, SequenceIdGenerator, SilentLogger } from "../services/fakes.js";
+import { FakeClock, ManualScheduler, RecordingErrorReporter, RecordingHistory, RecordingNotifier, RecordingTracer, SequenceIdGenerator, SilentLogger } from "../services/fakes.js";
 
 type Handler = (payload: unknown, ack?: (response: Ack<unknown>) => void) => Promise<void> | void;
 
@@ -133,6 +133,8 @@ function buildTestContainer() {
   const fakeIo = createFakeIo();
   const clock = new FakeClock(T0);
   const logger = new SilentLogger();
+  const errorReporter = new RecordingErrorReporter();
+  const tracer = new RecordingTracer();
   const ids = new SequenceIdGenerator();
   const lock = new InMemoryRoomLock();
   const scheduler = new ManualScheduler();
@@ -157,6 +159,8 @@ function buildTestContainer() {
   const container = {
     clock,
     logger,
+    errorReporter,
+    tracer,
     ids,
     lock,
     scheduler,
@@ -168,7 +172,7 @@ function buildTestContainer() {
     joinAttempts,
   } as unknown as Container;
 
-  return { container, fakeIo, clock, rooms, scheduler, notifier };
+  return { container, fakeIo, clock, rooms, scheduler, notifier, errorReporter, tracer };
 }
 
 describe("socket handlers (HU-6.1 FA4 & HU-6.2)", () => {
@@ -499,5 +503,116 @@ describe("socket handlers (HU-6.1 FA4 & HU-6.2)", () => {
     registerHostHandlers(hostTab3.socket, container);
     await hostTab3.invoke<HostRoomSnapshot>("host:watch", { pin: "123456" });
     expect(scheduler.has("hostAbsence:123456")).toBe(false);
+  });
+
+  it("no reporta errores esperados de validación ni AppError en sockets, pero sí excepciones inesperadas", async () => {
+    const { container, fakeIo, rooms, errorReporter } = buildTestContainer();
+
+    const hostSocket = createFakeSocket({ hostId: "host1" }, fakeIo);
+    registerHostHandlers(hostSocket.socket, container);
+
+    // Invalid payload -> VALIDATION_ERROR, not reported
+    const invalidAck = await hostSocket.invoke<HostRoomSnapshot>("host:watch", { pin: 123 });
+    expect(invalidAck.ok).toBe(false);
+
+    // Non-existent room -> AppError ROOM_NOT_FOUND, not reported
+    const notFoundAck = await hostSocket.invoke<HostRoomSnapshot>("host:watch", { pin: "999999" });
+    expect(notFoundAck.ok).toBe(false);
+    expect(errorReporter.captured).toHaveLength(0);
+
+    // Unexpected error inside store -> INTERNAL ack and reported with socket event tag
+    rooms.get = async () => {
+      throw new Error("redis connection lost");
+    };
+    const internalAck = await hostSocket.invoke<HostRoomSnapshot>("host:watch", { pin: "123456" });
+    expect(internalAck).toEqual({ ok: false, error: { code: "INTERNAL", message: "Unexpected error" } });
+    expect(errorReporter.captured).toHaveLength(1);
+    expect(errorReporter.captured[0]?.context).toEqual({
+      tags: { transport: "socket", event: "host:watch" },
+    });
+  });
+
+  it("registra un span raíz por evento de Socket.IO en el Tracer y marca error solo en INTERNAL", async () => {
+    const { container, fakeIo, rooms, tracer } = buildTestContainer();
+    await rooms.insertIfAbsent(makeLobby(0));
+
+    const hostSocket = createFakeSocket({ hostId: "host1" }, fakeIo);
+    registerHostHandlers(hostSocket.socket, container);
+
+    const okAck = await hostSocket.invoke<HostRoomSnapshot>("host:watch", { pin: "123456" });
+    expect(okAck.ok).toBe(true);
+
+    // AppError does not mark the span as internal error
+    const appErrorAck = await hostSocket.invoke<HostRoomSnapshot>("host:watch", { pin: "999999" });
+    expect(appErrorAck.ok).toBe(false);
+
+    // Unexpected error marks span as error
+    rooms.get = async () => {
+      throw new Error("redis failure");
+    };
+    const internalAck = await hostSocket.invoke<HostRoomSnapshot>("host:watch", { pin: "123456" });
+    expect(internalAck.ok).toBe(false);
+
+    expect(tracer.spans).toEqual([
+      {
+        name: "socket host:watch",
+        op: "websocket.server",
+        attributes: {
+          "messaging.system": "socket.io",
+          "messaging.destination.name": "host:watch",
+        },
+        root: true,
+      },
+      {
+        name: "socket host:watch",
+        op: "websocket.server",
+        attributes: {
+          "messaging.system": "socket.io",
+          "messaging.destination.name": "host:watch",
+        },
+        root: true,
+      },
+      {
+        name: "socket host:watch",
+        op: "websocket.server",
+        attributes: {
+          "messaging.system": "socket.io",
+          "messaging.destination.name": "host:watch",
+        },
+        root: true,
+        errorMessage: "internal_error",
+      },
+    ]);
+  });
+
+  it("correlaciona errores de disconnect dentro del span y marca error", async () => {
+    const { container, fakeIo, rooms, tracer, errorReporter } = buildTestContainer();
+    await rooms.insertIfAbsent(makeLobby(1));
+
+    const hostSocket = createFakeSocket({ hostId: "host1" }, fakeIo);
+    registerHostHandlers(hostSocket.socket, container);
+    await hostSocket.invoke<HostRoomSnapshot>("host:watch", { pin: "123456" });
+
+    container.gameService.onHostDisconnected = async () => {
+      throw new Error("disconnect failure");
+    };
+    hostSocket.disconnect();
+    await new Promise((resolve) => setImmediate(resolve));
+
+    const disconnectSpan = tracer.spans.find((span) => span.name === "socket disconnect");
+    expect(disconnectSpan).toEqual({
+      name: "socket disconnect",
+      op: "websocket.server",
+      attributes: {
+        "messaging.system": "socket.io",
+        "messaging.destination.name": "disconnect",
+      },
+      root: true,
+      errorMessage: "internal_error",
+    });
+    expect(errorReporter.captured).toHaveLength(1);
+    expect(errorReporter.captured[0]?.context).toEqual({
+      tags: { transport: "socket", event: "disconnect" },
+    });
   });
 });

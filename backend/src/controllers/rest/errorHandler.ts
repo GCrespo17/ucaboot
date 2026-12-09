@@ -1,17 +1,22 @@
 import type { ErrorRequestHandler } from "express";
+import type { ErrorReporter } from "../../domain/ports/ErrorReporter.js";
 import type { Logger } from "../../domain/ports/Logger.js";
 import { AppError } from "../../services/errors.js";
 import { HTTP_STATUS } from "./httpStatus.js";
 
 // Translates AppError to its HTTP status; anything else is an unexpected 500
-export function errorHandler(logger: Logger): ErrorRequestHandler {
-  return (error, _req, res, _next) => {
+export function errorHandler(logger: Logger, errorReporter?: ErrorReporter): ErrorRequestHandler {
+  return (error, req, res, _next) => {
     const appError = error instanceof AppError ? error : fromBodyParser(error);
     if (appError) {
       res.status(HTTP_STATUS[appError.code]).json({ error: appError.code, message: appError.message, ...appError.details });
       return;
     }
     logger.error("unhandled request error", { error: String(error) });
+    errorReporter?.captureException(error, {
+      tags: { transport: "http", method: req.method },
+      extra: { path: req.path },
+    });
     res.status(500).json({ error: "INTERNAL", message: "Unexpected error" });
   };
 }

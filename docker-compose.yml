@@ -79,6 +79,9 @@ services:
       SUPABASE_ANON_KEY: ${SUPABASE_ANON_KEY}
       STORAGE_DRIVER: local
       STORAGE_DIR: /data/ucaboot-files
+      SENTRY_DSN: ${SENTRY_DSN:-}
+      SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:-development}
+      SENTRY_TRACES_SAMPLE_RATE: ${SENTRY_TRACES_SAMPLE_RATE:-0}
     volumes:
       - quiz-files:/data/ucaboot-files
     depends_on:
@@ -92,6 +95,9 @@ services:
       dockerfile: nginx/Dockerfile
       args:
         VITE_SUPABASE_ANON_KEY: ${SUPABASE_ANON_KEY}
+        VITE_SENTRY_DSN: ${VITE_SENTRY_DSN:-}
+        VITE_SENTRY_ENVIRONMENT: ${VITE_SENTRY_ENVIRONMENT:-}
+        VITE_SENTRY_TRACES_SAMPLE_RATE: ${VITE_SENTRY_TRACES_SAMPLE_RATE:-}
     environment:
       APP_PORT: ${APP_PORT}
       BACKEND_PORT: ${BACKEND_PORT}
