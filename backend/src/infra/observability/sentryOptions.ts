@@ -60,18 +60,22 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return proto === Object.prototype || proto === null;
 }
 
-function scrubValue(value: unknown, depth: number, seen: WeakSet<object>): unknown {
+function scrubValue(value: unknown, depth: number, seen: WeakMap<object, unknown>): unknown {
   if (depth >= MAX_SCRUB_DEPTH || typeof value !== "object" || value === null) return value;
-  if (seen.has(value)) return value;
+  if (seen.has(value)) return seen.get(value);
 
   if (Array.isArray(value)) {
-    seen.add(value);
-    return value.map((item) => scrubValue(item, depth + 1, seen));
+    seen.set(value, "[Circular]");
+    const scrubbed = value.map((item) => scrubValue(item, depth + 1, seen));
+    seen.set(value, scrubbed);
+    return scrubbed;
   }
 
   if (isPlainRecord(value)) {
-    seen.add(value);
-    return scrubObject(value, depth + 1, seen);
+    seen.set(value, "[Circular]");
+    const scrubbed = scrubObject(value, depth + 1, seen);
+    seen.set(value, scrubbed);
+    return scrubbed;
   }
 
   return value;
@@ -80,7 +84,7 @@ function scrubValue(value: unknown, depth: number, seen: WeakSet<object>): unkno
 function scrubObject(
   record: Record<string, unknown>,
   depth: number,
-  seen: WeakSet<object>,
+  seen: WeakMap<object, unknown>,
 ): Record<string, unknown> {
   const scrubbed: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(record)) {
@@ -95,7 +99,11 @@ function scrubObject(
  * Returns a copy of a record with sensitive credential/token fields redacted recursively.
  */
 export function scrubRecord(record: Record<string, unknown>): Record<string, unknown> {
-  return scrubObject(record, 0, new WeakSet<object>());
+  const seen = new WeakMap<object, unknown>();
+  seen.set(record, "[Circular]");
+  const scrubbed = scrubObject(record, 0, seen);
+  seen.set(record, scrubbed);
+  return scrubbed;
 }
 
 /**

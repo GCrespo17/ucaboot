@@ -24,43 +24,43 @@ export const router = createBrowserRouter([
   {
     errorElement: <RouteErrorBoundary />,
     children: [
-  {
-    element: <PublicLayout />,
-    children: [
-      { path: "/", element: <HomeView /> },
       {
-        element: <RedirectIfHost />,
+        element: <PublicLayout />,
         children: [
-          { path: "/login", element: <LoginView /> },
-          { path: "/registro", element: <RegisterView /> },
-          { path: "/recuperar", element: <ResetPasswordRequestView /> },
+          { path: "/", element: <HomeView /> },
+          {
+            element: <RedirectIfHost />,
+            children: [
+              { path: "/login", element: <LoginView /> },
+              { path: "/registro", element: <RegisterView /> },
+              { path: "/recuperar", element: <ResetPasswordRequestView /> },
+            ],
+          },
+          // HU-1.4: el enlace del correo abre una sesión de recuperación. Esta pantalla va fuera de
+          // RedirectIfHost, porque esa sesión llevaría al panel antes de elegir la contraseña nueva.
+          { path: "/recuperar/nueva", element: <ResetPasswordView /> },
+          { path: "/jugar", element: <ParticipantContainer /> },
         ],
       },
-      // HU-1.4: el enlace del correo abre una sesión de recuperación. Esta pantalla va fuera de
-      // RedirectIfHost, porque esa sesión llevaría al panel antes de elegir la contraseña nueva.
-      { path: "/recuperar/nueva", element: <ResetPasswordView /> },
-      { path: "/jugar", element: <ParticipantContainer /> },
-    ],
-  },
-  {
-    path: "/anfitrion",
-    element: <RequireHost />,
-    children: [
       {
-        element: <HostLayout />,
+        path: "/anfitrion",
+        element: <RequireHost />,
         children: [
-          { index: true, element: <Navigate to="cuestionarios" replace /> },
-          { path: "cuestionarios", element: <LibraryView /> },
-          { path: "cuestionarios/:quizId", element: <QuizDetailView /> },
-          { path: "cuestionarios/:quizId/vista-previa", element: <PreviewView /> },
-          { path: "historial", element: <HistoryView /> },
-          { path: "historial/:gameId", element: <GameDetailView /> },
-          { path: "sala/:pin", element: <LobbyView /> },
-          { path: "cuenta", element: <AccountView /> },
+          {
+            element: <HostLayout />,
+            children: [
+              { index: true, element: <Navigate to="cuestionarios" replace /> },
+              { path: "cuestionarios", element: <LibraryView /> },
+              { path: "cuestionarios/:quizId", element: <QuizDetailView /> },
+              { path: "cuestionarios/:quizId/vista-previa", element: <PreviewView /> },
+              { path: "historial", element: <HistoryView /> },
+              { path: "historial/:gameId", element: <GameDetailView /> },
+              { path: "sala/:pin", element: <LobbyView /> },
+              { path: "cuenta", element: <AccountView /> },
+            ],
+          },
         ],
       },
-    ],
-  },
       { path: "*", element: <NotFoundPage /> },
     ],
   },

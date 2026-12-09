@@ -103,6 +103,26 @@ describe("scrubFrontendEvent", () => {
     });
     expect(event.extra.payload.token).toBe("secret");
   });
+
+  it("debe redactar referencias compartidas y cortar ciclos con [Circular]", () => {
+    const shared = { token: "secret-shared", ok: true };
+    const circular: Record<string, unknown> = { password: "secret-password" };
+    circular.self = circular;
+
+    const scrubbed = scrubFrontendEvent({
+      extra: {
+        first: shared,
+        second: shared,
+        circular,
+      },
+    });
+
+    expect(scrubbed.extra).toEqual({
+      first: { token: "[Filtered]", ok: true },
+      second: { token: "[Filtered]", ok: true },
+      circular: { password: "[Filtered]", self: "[Circular]" },
+    });
+  });
 });
 
 describe("buildSocketBreadcrumb", () => {
