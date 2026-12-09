@@ -81,6 +81,36 @@ export function initFrontendObservability(): boolean {
   return true;
 }
 
+export type SocketDirection = "in" | "out" | "lifecycle";
+
+/**
+ * Builds a sanitized websocket breadcrumb payload (never includes raw payloads or tokens).
+ */
+export function buildSocketBreadcrumb(
+  direction: SocketDirection,
+  event: string,
+  data?: Record<string, string | number | boolean>,
+) {
+  const prefix = direction === "out" ? "→" : direction === "in" ? "←" : "•";
+  return {
+    category: "websocket",
+    level: event === "connect_error" ? ("error" as const) : ("info" as const),
+    message: `${prefix} ${event}`,
+    data: { direction, event, ...data },
+  };
+}
+
+/**
+ * Records a Socket.IO lifecycle or event breadcrumb in Sentry without exposing payloads.
+ */
+export function recordSocketBreadcrumb(
+  direction: SocketDirection,
+  event: string,
+  data?: Record<string, string | number | boolean>,
+): void {
+  Sentry.addBreadcrumb(buildSocketBreadcrumb(direction, event, data));
+}
+
 /**
  * Reports an unexpected frontend error to Sentry when eligible.
  */

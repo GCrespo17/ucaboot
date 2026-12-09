@@ -5,6 +5,7 @@ vi.mock("../model/auth/supabase", () => ({ getAccessToken: vi.fn(async () => nul
 
 const { ApiError } = await import("../model/api/http");
 const {
+  buildSocketBreadcrumb,
   buildTracePropagationTargets,
   parseSampleRate,
   scrubFrontendEvent,
@@ -80,6 +81,38 @@ describe("scrubFrontendEvent", () => {
       playerToken: "[Filtered]",
       password: "[Filtered]",
       source: "react-query",
+    });
+  });
+});
+
+describe("buildSocketBreadcrumb", () => {
+  it("debe formatear breadcrumbs de eventos entrantes, salientes y de ciclo de vida", () => {
+    expect(buildSocketBreadcrumb("out", "player:join")).toEqual({
+      category: "websocket",
+      level: "info",
+      message: "→ player:join",
+      data: { direction: "out", event: "player:join" },
+    });
+
+    expect(buildSocketBreadcrumb("in", "question:opened")).toEqual({
+      category: "websocket",
+      level: "info",
+      message: "← question:opened",
+      data: { direction: "in", event: "question:opened" },
+    });
+
+    expect(buildSocketBreadcrumb("lifecycle", "connect")).toEqual({
+      category: "websocket",
+      level: "info",
+      message: "• connect",
+      data: { direction: "lifecycle", event: "connect" },
+    });
+
+    expect(buildSocketBreadcrumb("lifecycle", "connect_error", { message: "xhr poll error" })).toEqual({
+      category: "websocket",
+      level: "error",
+      message: "• connect_error",
+      data: { direction: "lifecycle", event: "connect_error", message: "xhr poll error" },
     });
   });
 });

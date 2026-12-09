@@ -1,4 +1,5 @@
 import { io } from "socket.io-client";
+import { recordSocketBreadcrumb } from "../../lib/observability";
 import { API_URL } from "../api/config";
 import { getAccessToken } from "../auth/supabase";
 import { useParticipantStore } from "../participant/useParticipantStore";
@@ -24,6 +25,16 @@ export const socket = io(socketTarget, {
   auth: (cb) => {
     void getAccessToken().then((token) => cb({ token }));
   },
+});
+
+socket.on("connect", () => recordSocketBreadcrumb("lifecycle", "connect"));
+socket.on("disconnect", (reason) => recordSocketBreadcrumb("lifecycle", "disconnect", { reason }));
+socket.on("connect_error", (error) =>
+  recordSocketBreadcrumb("lifecycle", "connect_error", { message: error.message }),
+);
+socket.onAny((event) => recordSocketBreadcrumb("in", event));
+socket.onAnyOutgoing((event) => {
+  if (typeof event === "string") recordSocketBreadcrumb("out", event);
 });
 
 const ACK_TIMEOUT_MS = 10_000;
