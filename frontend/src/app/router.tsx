@@ -15,11 +15,15 @@ import { RedirectIfHost, RequireHost } from "./guards";
 import { HostLayout } from "./layouts/HostLayout";
 import { PublicLayout } from "./layouts/PublicLayout";
 import { NotFoundPage } from "./NotFoundPage";
+import { RouteErrorBoundary } from "./RouteErrorBoundary";
 import { ParticipantContainer } from "../views/participant/ParticipantContainer";
 
 // Cada pantalla tiene su ruta aquí. PendingPage marca las rutas cuya pantalla todavía no existe.
 // Las rutas del anfitrión (/anfitrion/*) exigen sesión; /login y /registro solo se muestran sin ella.
 export const router = createBrowserRouter([
+  {
+    errorElement: <RouteErrorBoundary />,
+    children: [
   {
     element: <PublicLayout />,
     children: [
@@ -57,5 +61,7 @@ export const router = createBrowserRouter([
       },
     ],
   },
-  { path: "*", element: <NotFoundPage /> },
+      { path: "*", element: <NotFoundPage /> },
+    ],
+  },
 ]);

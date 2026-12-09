@@ -95,6 +95,9 @@ services:
       dockerfile: nginx/Dockerfile
       args:
         VITE_SUPABASE_ANON_KEY: ${SUPABASE_ANON_KEY}
+        VITE_SENTRY_DSN: ${VITE_SENTRY_DSN:-}
+        VITE_SENTRY_ENVIRONMENT: ${VITE_SENTRY_ENVIRONMENT:-}
+        VITE_SENTRY_TRACES_SAMPLE_RATE: ${VITE_SENTRY_TRACES_SAMPLE_RATE:-}
     environment:
       APP_PORT: ${APP_PORT}
       BACKEND_PORT: ${BACKEND_PORT}

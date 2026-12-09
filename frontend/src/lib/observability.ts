@@ -30,12 +30,47 @@ export function shouldReportFrontendError(error: unknown): boolean {
   return true;
 }
 
-function scrubRecord(record: Record<string, unknown>): Record<string, unknown> {
+const MAX_SCRUB_DEPTH = 6;
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+  const proto = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
+}
+
+function scrubValue(value: unknown, depth: number, seen: WeakSet<object>): unknown {
+  if (depth >= MAX_SCRUB_DEPTH || typeof value !== "object" || value === null) return value;
+  if (seen.has(value)) return value;
+
+  if (Array.isArray(value)) {
+    seen.add(value);
+    return value.map((item) => scrubValue(item, depth + 1, seen));
+  }
+
+  if (isPlainRecord(value)) {
+    seen.add(value);
+    return scrubObject(value, depth + 1, seen);
+  }
+
+  return value;
+}
+
+function scrubObject(
+  record: Record<string, unknown>,
+  depth: number,
+  seen: WeakSet<object>,
+): Record<string, unknown> {
   const scrubbed: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(record)) {
-    scrubbed[key] = SENSITIVE_KEYS.has(key.toLowerCase()) ? "[Filtered]" : value;
+    scrubbed[key] = SENSITIVE_KEYS.has(key.toLowerCase())
+      ? "[Filtered]"
+      : scrubValue(value, depth, seen);
   }
   return scrubbed;
+}
+
+function scrubRecord(record: Record<string, unknown>): Record<string, unknown> {
+  return scrubObject(record, 0, new WeakSet<object>());
 }
 
 /**

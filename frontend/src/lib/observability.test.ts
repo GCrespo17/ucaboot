@@ -83,6 +83,26 @@ describe("scrubFrontendEvent", () => {
       source: "react-query",
     });
   });
+
+  it("debe redactar recursivamente objetos anidados y arreglos sin mutar el original", () => {
+    const event = {
+      extra: {
+        payload: {
+          token: "secret",
+          items: [{ playerToken: "abc", ok: true }],
+        },
+      },
+    };
+
+    const scrubbed = scrubFrontendEvent(event);
+    expect(scrubbed.extra).toEqual({
+      payload: {
+        token: "[Filtered]",
+        items: [{ playerToken: "[Filtered]", ok: true }],
+      },
+    });
+    expect(event.extra.payload.token).toBe("secret");
+  });
 });
 
 describe("buildSocketBreadcrumb", () => {
