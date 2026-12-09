@@ -15,6 +15,6 @@ export class SentryTracer implements Tracer {
         },
         () => run(),
       );
-    return options.root ? Sentry.withActiveSpan(null, start) : start();
+    return options.root ? Sentry.startNewTrace(start) : start();
   }
 }
