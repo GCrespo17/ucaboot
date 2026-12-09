@@ -22,7 +22,7 @@ import type {
   SocketData,
 } from "../../src/views/events.js";
 import { T0, makeLobby, makeStartedRoom } from "../domain/fixtures.js";
-import { FakeClock, ManualScheduler, RecordingErrorReporter, RecordingHistory, RecordingNotifier, SequenceIdGenerator, SilentLogger } from "../services/fakes.js";
+import { FakeClock, ManualScheduler, RecordingErrorReporter, RecordingHistory, RecordingNotifier, RecordingTracer, SequenceIdGenerator, SilentLogger } from "../services/fakes.js";
 
 type Handler = (payload: unknown, ack?: (response: Ack<unknown>) => void) => Promise<void> | void;
 
@@ -134,6 +134,7 @@ function buildTestContainer() {
   const clock = new FakeClock(T0);
   const logger = new SilentLogger();
   const errorReporter = new RecordingErrorReporter();
+  const tracer = new RecordingTracer();
   const ids = new SequenceIdGenerator();
   const lock = new InMemoryRoomLock();
   const scheduler = new ManualScheduler();
@@ -159,6 +160,7 @@ function buildTestContainer() {
     clock,
     logger,
     errorReporter,
+    tracer,
     ids,
     lock,
     scheduler,
@@ -170,7 +172,7 @@ function buildTestContainer() {
     joinAttempts,
   } as unknown as Container;
 
-  return { container, fakeIo, clock, rooms, scheduler, notifier, errorReporter };
+  return { container, fakeIo, clock, rooms, scheduler, notifier, errorReporter, tracer };
 }
 
 describe("socket handlers (HU-6.1 FA4 & HU-6.2)", () => {
@@ -528,5 +530,27 @@ describe("socket handlers (HU-6.1 FA4 & HU-6.2)", () => {
     expect(errorReporter.captured[0]?.context).toEqual({
       tags: { transport: "socket", event: "host:watch" },
     });
+  });
+
+  it("registra un span raíz por evento de Socket.IO en el Tracer", async () => {
+    const { container, fakeIo, rooms, tracer } = buildTestContainer();
+    await rooms.insertIfAbsent(makeLobby(0));
+
+    const hostSocket = createFakeSocket({ hostId: "host1" }, fakeIo);
+    registerHostHandlers(hostSocket.socket, container);
+    const ack = await hostSocket.invoke<HostRoomSnapshot>("host:watch", { pin: "123456" });
+
+    expect(ack.ok).toBe(true);
+    expect(tracer.spans).toEqual([
+      {
+        name: "socket host:watch",
+        op: "websocket.server",
+        attributes: {
+          "messaging.system": "socket.io",
+          "messaging.destination.name": "host:watch",
+        },
+        root: true,
+      },
+    ]);
   });
 });

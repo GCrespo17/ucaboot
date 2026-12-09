@@ -7,6 +7,7 @@ import type { HostPresence } from "../../src/domain/ports/HostPresence.js";
 import type { IdGenerator } from "../../src/domain/ports/IdGenerator.js";
 import type { Logger } from "../../src/domain/ports/Logger.js";
 import type { Scheduler } from "../../src/domain/ports/Scheduler.js";
+import type { SpanOptions, Tracer } from "../../src/domain/ports/Tracer.js";
 
 export class FakeClock implements Clock {
   constructor(private current: number) {}
@@ -171,5 +172,14 @@ export class RecordingErrorReporter implements ErrorReporter {
 
   async close(): Promise<void> {
     this.closed = true;
+  }
+}
+
+export class RecordingTracer implements Tracer {
+  readonly spans: SpanOptions[] = [];
+
+  trace<T>(options: SpanOptions, run: () => Promise<T>): Promise<T> {
+    this.spans.push(options);
+    return run();
   }
 }

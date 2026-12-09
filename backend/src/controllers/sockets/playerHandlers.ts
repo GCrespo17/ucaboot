@@ -10,7 +10,7 @@ import type { GameServer, GameSocket } from "./socket.js";
 export function registerPlayerHandlers(socket: GameSocket, container: Container, io: GameServer): void {
   socket.on(
     "player:join",
-    handle({ logger: container.logger, errorReporter: container.errorReporter, event: "player:join" }, playerJoinPayload, async (payload) => {
+    handle({ logger: container.logger, errorReporter: container.errorReporter, tracer: container.tracer, event: "player:join" }, playerJoinPayload, async (payload) => {
       const ip = socket.data.clientIp;
       container.joinAttempts.assertAllowed(ip);
 
@@ -28,7 +28,7 @@ export function registerPlayerHandlers(socket: GameSocket, container: Container,
 
   socket.on(
     "player:resume",
-    handle({ logger: container.logger, errorReporter: container.errorReporter, event: "player:resume" }, playerResumePayload, async ({ token }) => {
+    handle({ logger: container.logger, errorReporter: container.errorReporter, tracer: container.tracer, event: "player:resume" }, playerResumePayload, async ({ token }) => {
       const resumed = await container.playerService.resume(token);
       return attachPlayerSocket(socket, io, resumed, container.clock.now());
     }),
@@ -36,7 +36,7 @@ export function registerPlayerHandlers(socket: GameSocket, container: Container,
 
   socket.on(
     "player:leave",
-    handle({ logger: container.logger, errorReporter: container.errorReporter, event: "player:leave" }, playerLeavePayload, async () => {
+    handle({ logger: container.logger, errorReporter: container.errorReporter, tracer: container.tracer, event: "player:leave" }, playerLeavePayload, async () => {
       const joined = socket.data.player;
       if (!joined) return { left: true as const };
 
@@ -49,7 +49,7 @@ export function registerPlayerHandlers(socket: GameSocket, container: Container,
 
   socket.on(
     "player:answer",
-    handle({ logger: container.logger, errorReporter: container.errorReporter, event: "player:answer" }, playerAnswerPayload, async ({ questionIndex, optionId }) => {
+    handle({ logger: container.logger, errorReporter: container.errorReporter, tracer: container.tracer, event: "player:answer" }, playerAnswerPayload, async ({ questionIndex, optionId }) => {
       // Room and player id come from socket.data (set by player:join / player:resume), never from the payload
       const joined = socket.data.player;
       if (!joined) throw new AppError("NOT_JOINED");

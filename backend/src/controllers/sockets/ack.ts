@@ -1,12 +1,14 @@
 import type { ZodType } from "zod";
 import type { ErrorReporter } from "../../domain/ports/ErrorReporter.js";
 import type { Logger } from "../../domain/ports/Logger.js";
+import type { Tracer } from "../../domain/ports/Tracer.js";
 import { AppError } from "../../services/errors.js";
 import type { Ack } from "../../views/events.js";
 
 export interface SocketHandlerDeps {
   readonly logger: Logger;
   readonly errorReporter?: ErrorReporter;
+  readonly tracer?: Tracer;
   readonly event?: string;
 }
 
@@ -17,7 +19,22 @@ export function handle<Payload, Data>(
   run: (payload: Payload) => Promise<Data>,
 ) {
   return async (payload: unknown, ack?: (response: Ack<Data>) => void): Promise<void> => {
-    const response = await toAck(deps, schema, run, payload);
+    const execute = () => toAck(deps, schema, run, payload);
+    const response =
+      deps.tracer && deps.event
+        ? await deps.tracer.trace(
+            {
+              name: `socket ${deps.event}`,
+              op: "websocket.server",
+              attributes: {
+                "messaging.system": "socket.io",
+                "messaging.destination.name": deps.event,
+              },
+              root: true,
+            },
+            execute,
+          )
+        : await execute();
     if (typeof ack === "function") ack(response);
   };
 }
