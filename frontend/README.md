@@ -156,6 +156,7 @@ El lobby muestra el PIN grande, la dirección para unirse, la portada del cuesti
 
 - Al conectar y en cada reconexión emite `host:watch` y toma la sala del *ack*. Después aplica cada `lobby:updated`.
 - El socket es el mismo de `/jugar`. Al entrar al lobby se reconecta para que el *handshake* lleve el token del anfitrión, y al salir se desconecta.
+- Cada apodo tiene un botón **Expulsar** (HU-4.5). Pide confirmación, emite `host:kick` con `{ pin, playerId }` y aplica el lobby devuelto por el *ack*; el participante ve la pantalla de expulsado y puede volver a unirse mientras el lobby siga abierto. No se permite expulsar con la partida ya comenzada.
 - Si la sala ya no existe, es de otra cuenta o la sesión venció, vuelve a la biblioteca con el motivo. Las salas viven en la memoria del backend: si el backend se reinicia, se pierden.
 
 ## Partida del anfitrión
