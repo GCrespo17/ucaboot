@@ -177,7 +177,11 @@ flowchart LR
     end
 
     subgraph RedisCloud["Redis Cloud · DBaaS"]
-        Redis[("Caché en memoria<br/>(salas, PIN y temporizadores)")]
+        Redis[("Almacén en Redis<br/>(salas, PIN y lock distribuido)")]
+    end
+
+    subgraph SentrySub["Sentry · Observabilidad"]
+        Sentry["Sentry<br/>(errores y trazas del backend)"]
     end
 
     subgraph CICD["CI/CD"]
@@ -195,6 +199,9 @@ flowchart LR
     REST -->|"Crea la sala"| Redis
     WS -->|"Lee y actualiza la partida"| Redis
     WS -->|"Guarda el podio final"| DB
+
+    REST -.->|"Envía errores y trazas"| Sentry
+    WS -.->|"Envía errores y trazas"| Sentry
 
     GitHub -->|"Push o PR"| Actions
     GitHub -.->|"Despliegue automático"| Vercel
