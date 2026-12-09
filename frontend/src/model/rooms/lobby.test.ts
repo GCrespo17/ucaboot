@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { HostRoomSnapshot } from "../types/room";
-import { applyLobbyUpdate, lostRoomMessage } from "./lobby";
+import { applyLobbyUpdate, kickAckApplies, kickFailureMessage, lostRoomMessage } from "./lobby";
 
 const room: HostRoomSnapshot = {
   pin: "042137",
@@ -43,5 +43,24 @@ describe("lostRoomMessage", () => {
   it("no da por perdida la sala ante errores pasajeros", () => {
     expect(lostRoomMessage("RATE_LIMITED")).toBeNull();
     expect(lostRoomMessage("INTERNAL")).toBeNull();
+  });
+});
+
+describe("kickAckApplies", () => {
+  it("aplica el ack cuando el participante ya no está en el lobby", () => {
+    expect(kickAckApplies({ ...room, players: [] }, "p1")).toBe(true);
+  });
+
+  it("no aplica un ack atrasado si el jugador volvió a entrar o si la partida ya comenzó", () => {
+    expect(kickAckApplies(room, "p1")).toBe(false);
+    expect(kickAckApplies({ ...room, phase: "question" }, "p1")).toBe(false);
+  });
+});
+
+describe("kickFailureMessage", () => {
+  it("explica partida iniciada, timeout y error inesperado", () => {
+    expect(kickFailureMessage("GAME_ALREADY_STARTED")).toMatch(/ya comenzó/);
+    expect(kickFailureMessage("TIMEOUT")).toMatch(/conexión/);
+    expect(kickFailureMessage("INTERNAL")).toBe("No se pudo expulsar al participante. Vuelve a intentar.");
   });
 });

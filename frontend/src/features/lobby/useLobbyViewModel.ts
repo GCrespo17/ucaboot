@@ -2,7 +2,7 @@ import { useState } from "react";
 import { mediaUrl } from "../../model/api/mediaUrl";
 import { canStart, startFailureMessage } from "../../model/rooms/game";
 import { joinUrl } from "../../model/rooms/joinUrl";
-import { lostRoomMessage } from "../../model/rooms/lobby";
+import { kickFailureMessage, lostRoomMessage } from "../../model/rooms/lobby";
 import { useHostRoom } from "../../model/rooms/useHostRoom";
 import { useJoinQr } from "../../model/rooms/useJoinQr";
 import type { LibraryNotice } from "../library/useLibraryViewModel";
@@ -12,9 +12,13 @@ const LIBRARY = "/anfitrion/cuestionarios";
 // HU-4.2 ver el lobby con el PIN, HU-4.3 el QR de unión, HU-4.4 los apodos que entran
 // y HU-4.6 comenzar la partida. Al comenzar, la misma pantalla pasa a la pregunta.
 export function useLobbyViewModel(pin: string) {
-  const { state, start, next } = useHostRoom(pin);
+  const { state, start, next, kick: kickPlayer } = useHostRoom(pin);
   const [starting, setStarting] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
+  const [kickTarget, setKickTarget] = useState<{ id: string; nickname: string } | null>(null);
+  const [kicking, setKicking] = useState(false);
+  const [kickError, setKickError] = useState<string | null>(null);
+  const [kickNotice, setKickNotice] = useState<string | null>(null);
   const room = state.status === "lista" ? state.room : null;
   const qr = useJoinQr(joinUrl(window.location.origin, room?.pin ?? pin));
 
@@ -26,6 +30,22 @@ export function useLobbyViewModel(pin: string) {
     setStarting(false);
     // Si la sala se perdió, useHostRoom ya lleva de vuelta a la biblioteca
     if (!result.ok && !lostRoomMessage(result.code)) setStartError(startFailureMessage(result.code));
+  }
+
+  // HU-4.5: confirma expulsar al participante y deja que el socket actualice la lista
+  async function confirmKick() {
+    if (!kickTarget || kicking) return;
+    const target = kickTarget;
+    setKickError(null);
+    setKicking(true);
+    const result = await kickPlayer(target.id);
+    setKicking(false);
+    if (!result.ok) {
+      setKickError(kickFailureMessage(result.code));
+      return;
+    }
+    setKickTarget(null);
+    setKickNotice(`Se expulsó a ${target.nickname}.`);
   }
 
   return {
@@ -54,6 +74,22 @@ export function useLobbyViewModel(pin: string) {
     startHint: room && room.players.length === 0 ? "Espera a que entre al menos un participante" : undefined,
     startError,
     startGame,
+
+    // HU-4.5: confirmación y estado de la expulsión en el lobby
+    kickTarget,
+    kicking,
+    kickError,
+    kickNotice,
+    askKick: (player: { id: string; nickname: string }) => {
+      setKickError(null);
+      setKickTarget(player);
+    },
+    cancelKick: () => {
+      setKickError(null);
+      setKickTarget(null);
+    },
+    confirmKick,
+    dismissKickNotice: () => setKickNotice(null),
 
     // La partida en curso (HU-6.1 y HU-6.3)
     room,
