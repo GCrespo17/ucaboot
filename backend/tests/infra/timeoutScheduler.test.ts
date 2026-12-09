@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TimeoutScheduler } from "../../src/infra/timer/timeoutScheduler.js";
-import { FakeClock, SilentLogger } from "../services/fakes.js";
+import { FakeClock, RecordingErrorReporter, SilentLogger } from "../services/fakes.js";
 
 const T0 = 1_000_000;
 
@@ -65,5 +65,21 @@ describe("TimeoutScheduler", () => {
 
     await vi.advanceTimersByTimeAsync(0);
     expect(logger.errors).toEqual(["scheduled task failed"]);
+  });
+
+  it("debe reportar el error al ErrorReporter cuando una tarea programada falla", async () => {
+    const errorReporter = new RecordingErrorReporter();
+    const reportingScheduler = new TimeoutScheduler({ clock, logger, errorReporter });
+
+    reportingScheduler.schedule("close:2", T0, async () => {
+      throw new Error("scheduler boom");
+    });
+
+    await vi.advanceTimersByTimeAsync(0);
+    expect(errorReporter.captured).toHaveLength(1);
+    expect(errorReporter.captured[0]?.context).toEqual({
+      tags: { transport: "scheduler" },
+      extra: { key: "close:2" },
+    });
   });
 });
