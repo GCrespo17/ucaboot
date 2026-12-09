@@ -10,7 +10,7 @@ import type {
   RevealView,
 } from "../types/room";
 import { applyAnswerCount, applyFinal, applyQuestionOpened, applyReveal, clockOffset } from "./game";
-import { applyLobbyUpdate, lostRoomMessage } from "./lobby";
+import { applyLobbyUpdate, kickAckApplies, lostRoomMessage } from "./lobby";
 
 const ACK_TIMEOUT_MS = 10_000;
 
@@ -110,7 +110,14 @@ export function useHostRoom(pin: string) {
     [pin],
   );
 
-  return { state, start, next };
+  // HU-4.5. El servidor es idempotente si el participante ya no está en el lobby.
+  const kick = useCallback(
+    (playerId: string) =>
+      hostCommand(setState, "host:kick", { pin, playerId }, (room) => kickAckApplies(room, playerId)),
+    [pin],
+  );
+
+  return { state, start, next, kick };
 }
 
 // Emite una acción del anfitrión y toma la sala de la respuesta. stillApplies evita retroceder: si
@@ -118,8 +125,8 @@ export function useHostRoom(pin: string) {
 // Sin respuesta a tiempo (FA5) devuelve TIMEOUT; si el servidor sí la hizo, los eventos actualizan la pantalla.
 async function hostCommand(
   setState: (change: (current: HostRoomState) => HostRoomState) => void,
-  event: "host:start" | "host:next",
-  payload: { pin: string; questionIndex?: number },
+  event: "host:start" | "host:next" | "host:kick",
+  payload: { pin: string; questionIndex?: number; playerId?: string },
   stillApplies: (room: HostRoomSnapshot) => boolean,
 ): Promise<CommandResult> {
   try {

@@ -1,6 +1,7 @@
 import { Navigate, useParams } from "react-router-dom";
 import { HostGameView } from "../game/HostGameView";
 import { Button } from "../../ui/Button";
+import { ConfirmDialog } from "../../ui/ConfirmDialog";
 import { FormMessage } from "../../ui/FormMessage";
 import { LinkButton } from "../../ui/LinkButton";
 import styles from "./Lobby.module.css";
@@ -33,7 +34,8 @@ export function LobbyView() {
   }
 
   return (
-    <section className={styles.lobby} aria-labelledby="lobby-titulo">
+    <>
+      <section className={styles.lobby} aria-labelledby="lobby-titulo">
       {vm.reconnecting && <FormMessage tone="info">Se perdió la conexión. Reconectando…</FormMessage>}
 
       <div className={styles.join}>
@@ -91,6 +93,14 @@ export function LobbyView() {
       </header>
 
       {vm.startError && <FormMessage>{vm.startError}</FormMessage>}
+      {vm.kickNotice && (
+        <div className={styles.notice}>
+          <FormMessage tone="info">{vm.kickNotice}</FormMessage>
+          <Button variant="secondary" onClick={vm.dismissKickNotice} aria-label="Cerrar aviso">
+            ×
+          </Button>
+        </div>
+      )}
 
       <section aria-labelledby="participantes-titulo" className={styles.players}>
         <h2 id="participantes-titulo" className={styles.playersTitle}>
@@ -102,12 +112,38 @@ export function LobbyView() {
           <ul className={styles.playerList} aria-live="polite">
             {vm.players.map((player) => (
               <li key={player.id} className={styles.player}>
-                {player.nickname}
+                <span>{player.nickname}</span>
+                <Button
+                  variant="danger"
+                  className={styles.kickButton}
+                  onClick={() => vm.askKick(player)}
+                  disabled={vm.kicking}
+                  aria-label={`Expulsar a ${player.nickname}`}
+                >
+                  Expulsar
+                </Button>
               </li>
             ))}
           </ul>
         )}
       </section>
     </section>
+
+    <ConfirmDialog
+      open={vm.kickTarget !== null}
+      title="Expulsar participante"
+      confirmLabel="Expulsar"
+      pendingLabel="Expulsando…"
+      pending={vm.kicking}
+      error={vm.kickError}
+      onConfirm={vm.confirmKick}
+      onCancel={vm.cancelKick}
+    >
+      <p>
+        ¿Expulsar a <strong>«{vm.kickTarget?.nickname}»</strong>? Verá un aviso y podrá volver a unirse mientras el
+        lobby siga abierto.
+      </p>
+    </ConfirmDialog>
+    </>
   );
 }
