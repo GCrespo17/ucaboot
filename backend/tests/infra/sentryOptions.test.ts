@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { sampleTrace, scrubSentryEvent } from "../../src/infra/observability/sentryOptions.js";
+import { buildSentryInitOptions, sampleTrace, scrubSentryEvent } from "../../src/infra/observability/sentryOptions.js";
 
 describe("sampleTrace", () => {
   it("debe retornar 0 para transacciones de /api/health", () => {
@@ -50,5 +50,31 @@ describe("scrubSentryEvent", () => {
     });
     // Ensures original object is not mutated
     expect(event.request.headers.Authorization).toBe("Bearer secret-jwt");
+  });
+});
+
+describe("buildSentryInitOptions", () => {
+  it("debe permitir inicializar solo con spotlight cuando dsn está vacío", () => {
+    const options = buildSentryInitOptions({
+      dsn: "",
+      spotlight: "http://spotlight:8969/stream",
+      environment: "development",
+      tracesSampleRate: 1,
+    });
+
+    expect(options.dsn).toBeUndefined();
+    expect(options.spotlight).toBe("http://spotlight:8969/stream");
+  });
+
+  it("debe preservar dsn y omitir spotlight cuando spotlight está vacío", () => {
+    const options = buildSentryInitOptions({
+      dsn: "https://key@o1.ingest.sentry.io/1",
+      spotlight: "",
+      environment: "production",
+      tracesSampleRate: 0.1,
+    });
+
+    expect(options.dsn).toBe("https://key@o1.ingest.sentry.io/1");
+    expect("spotlight" in options).toBe(false);
   });
 });

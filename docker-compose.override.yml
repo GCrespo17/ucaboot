@@ -3,6 +3,11 @@ services:
     build:
       context: ./backend
       target: dev
+    environment:
+      SENTRY_SPOTLIGHT: http://spotlight:8969/stream
+      SENTRY_TRACES_SAMPLE_RATE: ${SENTRY_TRACES_SAMPLE_RATE:-1}
+    depends_on:
+      - spotlight
     volumes:
       - ./backend:/app
       - /app/node_modules
@@ -16,6 +21,8 @@ services:
     environment:
       FRONTEND_PORT: ${FRONTEND_PORT}
       VITE_SUPABASE_ANON_KEY: ${SUPABASE_ANON_KEY}
+      VITE_SENTRY_SPOTLIGHT: http://localhost:${SPOTLIGHT_PORT:-8969}/stream
+      VITE_SENTRY_TRACES_SAMPLE_RATE: ${SENTRY_TRACES_SAMPLE_RATE:-1}
     volumes:
       - ./frontend:/app
       - /app/node_modules
@@ -30,3 +37,8 @@ services:
       - ./nginx/dev/default.conf.template:/etc/nginx/templates/default.conf.template:ro
       - ./nginx/templates/routes:/etc/nginx/templates/routes:ro
     depends_on: [backend, auth, frontend]
+
+  # Local Sentry inspector UI (http://localhost:$SPOTLIGHT_PORT), dev only
+  spotlight:
+    image: ghcr.io/getsentry/spotlight:latest
+    ports: ["${SPOTLIGHT_PORT:-8969}:8969"]

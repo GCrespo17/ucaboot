@@ -1,5 +1,6 @@
 export interface SentryConfig {
-  readonly dsn: string;
+  readonly dsn?: string;
+  readonly spotlight?: string;
   readonly environment: string;
   readonly tracesSampleRate: number;
   readonly release?: string;
@@ -85,7 +86,8 @@ export function scrubSentryEvent<
  */
 export function buildSentryInitOptions(config: SentryConfig) {
   return {
-    dsn: config.dsn,
+    dsn: config.dsn || undefined,
+    ...(config.spotlight ? { spotlight: config.spotlight } : {}),
     environment: config.environment,
     release: config.release,
     sendDefaultPii: false,

@@ -24,6 +24,7 @@ const schema = z.object({
   SUPABASE_STORAGE_BUCKET: z.string().default(""),
   // Optional Sentry observability; empty DSN disables reporting (local dev / tests).
   SENTRY_DSN: z.union([z.string().url(), z.literal("")]).default(""),
+  SENTRY_SPOTLIGHT: z.union([z.string().url(), z.literal("")]).default(""),
   SENTRY_ENVIRONMENT: z
     .string()
     .optional()

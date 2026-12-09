@@ -7,6 +7,6 @@ import { SentryErrorReporter } from "./sentryErrorReporter.js";
  * Selects the ErrorReporter implementation based on SENTRY_DSN.
  */
 export function buildErrorReporter(): ErrorReporter {
-  if (!env.SENTRY_DSN) return new NoopErrorReporter();
+  if (!env.SENTRY_DSN && !env.SENTRY_SPOTLIGHT) return new NoopErrorReporter();
   return new SentryErrorReporter();
 }

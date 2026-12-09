@@ -63,12 +63,14 @@ export function scrubFrontendEvent<
  */
 export function initFrontendObservability(): boolean {
   const dsn = import.meta.env.VITE_SENTRY_DSN?.trim();
-  if (!dsn) return false;
+  const spotlight = import.meta.env.VITE_SENTRY_SPOTLIGHT?.trim();
+  if (!dsn && !spotlight) return false;
 
   const tracesSampleRate = parseSampleRate(import.meta.env.VITE_SENTRY_TRACES_SAMPLE_RATE, 0);
 
   Sentry.init({
-    dsn,
+    dsn: dsn || undefined,
+    ...(spotlight ? { spotlight } : {}),
     environment: import.meta.env.VITE_SENTRY_ENVIRONMENT?.trim() || import.meta.env.MODE,
     integrations: tracesSampleRate > 0 ? [Sentry.browserTracingIntegration()] : [],
     tracesSampleRate,
