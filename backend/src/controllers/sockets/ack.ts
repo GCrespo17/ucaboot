@@ -1,7 +1,7 @@
 import type { ZodType } from "zod";
 import type { ErrorReporter } from "../../domain/ports/ErrorReporter.js";
 import type { Logger } from "../../domain/ports/Logger.js";
-import type { Tracer } from "../../domain/ports/Tracer.js";
+import type { SpanHandle, Tracer } from "../../domain/ports/Tracer.js";
 import { AppError } from "../../services/errors.js";
 import type { Ack } from "../../views/events.js";
 
@@ -19,7 +19,6 @@ export function handle<Payload, Data>(
   run: (payload: Payload) => Promise<Data>,
 ) {
   return async (payload: unknown, ack?: (response: Ack<Data>) => void): Promise<void> => {
-    const execute = () => toAck(deps, schema, run, payload);
     const response =
       deps.tracer && deps.event
         ? await deps.tracer.trace(
@@ -32,9 +31,9 @@ export function handle<Payload, Data>(
               },
               root: true,
             },
-            execute,
+            (span) => toAck(deps, schema, run, payload, span),
           )
-        : await execute();
+        : await toAck(deps, schema, run, payload);
     if (typeof ack === "function") ack(response);
   };
 }
@@ -44,6 +43,7 @@ async function toAck<Payload, Data>(
   schema: ZodType<Payload>,
   run: (payload: Payload) => Promise<Data>,
   payload: unknown,
+  span?: SpanHandle,
 ): Promise<Ack<Data>> {
   const parsed = schema.safeParse(payload);
   if (!parsed.success) {
@@ -56,6 +56,7 @@ async function toAck<Payload, Data>(
       return { ok: false, error: { code: error.code, message: error.message, details: error.details } };
     }
     deps.logger.error("unhandled socket error", { error: String(error) });
+    span?.setError("internal_error");
     deps.errorReporter?.captureException(error, {
       tags: { transport: "socket", ...(deps.event ? { event: deps.event } : {}) },
     });

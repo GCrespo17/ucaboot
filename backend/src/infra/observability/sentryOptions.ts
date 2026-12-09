@@ -39,27 +39,63 @@ export function isHealthCheckTransaction(
   );
 }
 
+const MAX_SCRUB_DEPTH = 6;
+
 /**
  * Computes the effective trace sample rate for a Sentry transaction.
  */
 export function sampleTrace(
   tracesSampleRate: number,
-  context: { name?: string; attributes?: Record<string, unknown> },
+  context: { name?: string; attributes?: Record<string, unknown>; parentSampled?: boolean },
 ): number {
   if (tracesSampleRate <= 0) return 0;
   if (isHealthCheckTransaction(context.name, context.attributes)) return 0;
+  if (typeof context.parentSampled === "boolean") return context.parentSampled ? 1 : 0;
   return tracesSampleRate;
 }
 
-/**
- * Returns a shallow copy of a record with sensitive credential/token fields redacted.
- */
-export function scrubRecord(record: Record<string, unknown>): Record<string, unknown> {
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+  const proto = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
+}
+
+function scrubValue(value: unknown, depth: number, seen: WeakSet<object>): unknown {
+  if (depth >= MAX_SCRUB_DEPTH || typeof value !== "object" || value === null) return value;
+  if (seen.has(value)) return value;
+
+  if (Array.isArray(value)) {
+    seen.add(value);
+    return value.map((item) => scrubValue(item, depth + 1, seen));
+  }
+
+  if (isPlainRecord(value)) {
+    seen.add(value);
+    return scrubObject(value, depth + 1, seen);
+  }
+
+  return value;
+}
+
+function scrubObject(
+  record: Record<string, unknown>,
+  depth: number,
+  seen: WeakSet<object>,
+): Record<string, unknown> {
   const scrubbed: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(record)) {
-    scrubbed[key] = SENSITIVE_KEYS.has(key.toLowerCase()) ? "[Filtered]" : value;
+    scrubbed[key] = SENSITIVE_KEYS.has(key.toLowerCase())
+      ? "[Filtered]"
+      : scrubValue(value, depth, seen);
   }
   return scrubbed;
+}
+
+/**
+ * Returns a copy of a record with sensitive credential/token fields redacted recursively.
+ */
+export function scrubRecord(record: Record<string, unknown>): Record<string, unknown> {
+  return scrubObject(record, 0, new WeakSet<object>());
 }
 
 /**
@@ -91,12 +127,16 @@ export function buildSentryInitOptions(config: SentryConfig) {
     environment: config.environment,
     release: config.release,
     sendDefaultPii: false,
-    tracesSampler: (samplingContext: { name?: string; attributes?: unknown }) =>
+    tracesSampler: (samplingContext: { name?: string; attributes?: unknown; parentSampled?: boolean }) =>
       sampleTrace(config.tracesSampleRate, {
         name: samplingContext.name,
         attributes: samplingContext.attributes as Record<string, unknown> | undefined,
+        parentSampled: samplingContext.parentSampled,
       }),
     beforeSend: <T extends { request?: { headers?: Record<string, unknown> }; extra?: Record<string, unknown> }>(
+      event: T,
+    ) => scrubSentryEvent(event),
+    beforeSendTransaction: <T extends { request?: { headers?: Record<string, unknown> }; extra?: Record<string, unknown> }>(
       event: T,
     ) => scrubSentryEvent(event),
   };

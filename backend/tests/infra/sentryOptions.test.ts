@@ -14,6 +14,13 @@ describe("sampleTrace", () => {
 
   it("debe retornar 0 cuando tracesSampleRate es 0", () => {
     expect(sampleTrace(0, { name: "GET /api/quizzes" })).toBe(0);
+    expect(sampleTrace(0, { name: "GET /api/quizzes", parentSampled: true })).toBe(0);
+  });
+
+  it("debe respetar parentSampled para mantener distributed tracing", () => {
+    expect(sampleTrace(0.1, { name: "GET /api/quizzes", parentSampled: true })).toBe(1);
+    expect(sampleTrace(0.5, { name: "GET /api/quizzes", parentSampled: false })).toBe(0);
+    expect(sampleTrace(0.1, { name: "GET /api/health", parentSampled: true })).toBe(0);
   });
 });
 
@@ -50,6 +57,26 @@ describe("scrubSentryEvent", () => {
     });
     // Ensures original object is not mutated
     expect(event.request.headers.Authorization).toBe("Bearer secret-jwt");
+  });
+
+  it("debe redactar recursivamente objetos anidados y arreglos en extra sin mutar el original", () => {
+    const event = {
+      extra: {
+        payload: {
+          token: "secret",
+          items: [{ playerToken: "abc", ok: true }],
+        },
+      },
+    };
+
+    const scrubbed = scrubSentryEvent(event);
+    expect(scrubbed.extra).toEqual({
+      payload: {
+        token: "[Filtered]",
+        items: [{ playerToken: "[Filtered]", ok: true }],
+      },
+    });
+    expect(event.extra.payload.token).toBe("secret");
   });
 });
 

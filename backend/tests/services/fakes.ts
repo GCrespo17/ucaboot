@@ -7,7 +7,7 @@ import type { HostPresence } from "../../src/domain/ports/HostPresence.js";
 import type { IdGenerator } from "../../src/domain/ports/IdGenerator.js";
 import type { Logger } from "../../src/domain/ports/Logger.js";
 import type { Scheduler } from "../../src/domain/ports/Scheduler.js";
-import type { SpanOptions, Tracer } from "../../src/domain/ports/Tracer.js";
+import type { SpanHandle, SpanOptions, Tracer } from "../../src/domain/ports/Tracer.js";
 
 export class FakeClock implements Clock {
   constructor(private current: number) {}
@@ -176,10 +176,15 @@ export class RecordingErrorReporter implements ErrorReporter {
 }
 
 export class RecordingTracer implements Tracer {
-  readonly spans: SpanOptions[] = [];
+  readonly spans: (SpanOptions & { errorMessage?: string })[] = [];
 
-  trace<T>(options: SpanOptions, run: () => Promise<T>): Promise<T> {
-    this.spans.push(options);
-    return run();
+  trace<T>(options: SpanOptions, run: (span: SpanHandle) => Promise<T>): Promise<T> {
+    const entry: SpanOptions & { errorMessage?: string } = { ...options };
+    this.spans.push(entry);
+    return run({
+      setError(message?: string) {
+        entry.errorMessage = message ?? "internal_error";
+      },
+    });
   }
 }

@@ -73,28 +73,31 @@ export function registerHostHandlers(socket: GameSocket, container: Container): 
   socket.on("disconnect", () => {
     if (!socket.data.hostId || watchedPins.size === 0) return;
     for (const pin of watchedPins) {
-      void container.tracer
-        .trace(
-          {
-            name: "socket disconnect",
-            op: "websocket.server",
-            attributes: {
-              "messaging.system": "socket.io",
-              "messaging.destination.name": "disconnect",
-            },
-            root: true,
+      void container.tracer.trace(
+        {
+          name: "socket disconnect",
+          op: "websocket.server",
+          attributes: {
+            "messaging.system": "socket.io",
+            "messaging.destination.name": "disconnect",
           },
-          () => container.gameService.onHostDisconnected(pin),
-        )
-        .catch((error) => {
-        container.logger.error("failed to handle host disconnect", {
-          pin,
-          error: error instanceof Error ? error.message : String(error),
-        });
-        container.errorReporter.captureException(error, {
-          tags: { transport: "socket", event: "disconnect" },
-        });
-      });
+          root: true,
+        },
+        async (span) => {
+          try {
+            await container.gameService.onHostDisconnected(pin);
+          } catch (error) {
+            span.setError("internal_error");
+            container.logger.error("failed to handle host disconnect", {
+              pin,
+              error: error instanceof Error ? error.message : String(error),
+            });
+            container.errorReporter.captureException(error, {
+              tags: { transport: "socket", event: "disconnect" },
+            });
+          }
+        },
+      );
     }
     watchedPins.clear();
   });

@@ -532,15 +532,27 @@ describe("socket handlers (HU-6.1 FA4 & HU-6.2)", () => {
     });
   });
 
-  it("registra un span raíz por evento de Socket.IO en el Tracer", async () => {
+  it("registra un span raíz por evento de Socket.IO en el Tracer y marca error solo en INTERNAL", async () => {
     const { container, fakeIo, rooms, tracer } = buildTestContainer();
     await rooms.insertIfAbsent(makeLobby(0));
 
     const hostSocket = createFakeSocket({ hostId: "host1" }, fakeIo);
     registerHostHandlers(hostSocket.socket, container);
-    const ack = await hostSocket.invoke<HostRoomSnapshot>("host:watch", { pin: "123456" });
 
-    expect(ack.ok).toBe(true);
+    const okAck = await hostSocket.invoke<HostRoomSnapshot>("host:watch", { pin: "123456" });
+    expect(okAck.ok).toBe(true);
+
+    // AppError does not mark the span as internal error
+    const appErrorAck = await hostSocket.invoke<HostRoomSnapshot>("host:watch", { pin: "999999" });
+    expect(appErrorAck.ok).toBe(false);
+
+    // Unexpected error marks span as error
+    rooms.get = async () => {
+      throw new Error("redis failure");
+    };
+    const internalAck = await hostSocket.invoke<HostRoomSnapshot>("host:watch", { pin: "123456" });
+    expect(internalAck.ok).toBe(false);
+
     expect(tracer.spans).toEqual([
       {
         name: "socket host:watch",
@@ -551,6 +563,56 @@ describe("socket handlers (HU-6.1 FA4 & HU-6.2)", () => {
         },
         root: true,
       },
+      {
+        name: "socket host:watch",
+        op: "websocket.server",
+        attributes: {
+          "messaging.system": "socket.io",
+          "messaging.destination.name": "host:watch",
+        },
+        root: true,
+      },
+      {
+        name: "socket host:watch",
+        op: "websocket.server",
+        attributes: {
+          "messaging.system": "socket.io",
+          "messaging.destination.name": "host:watch",
+        },
+        root: true,
+        errorMessage: "internal_error",
+      },
     ]);
+  });
+
+  it("correlaciona errores de disconnect dentro del span y marca error", async () => {
+    const { container, fakeIo, rooms, tracer, errorReporter } = buildTestContainer();
+    await rooms.insertIfAbsent(makeLobby(1));
+
+    const hostSocket = createFakeSocket({ hostId: "host1" }, fakeIo);
+    registerHostHandlers(hostSocket.socket, container);
+    await hostSocket.invoke<HostRoomSnapshot>("host:watch", { pin: "123456" });
+
+    container.gameService.onHostDisconnected = async () => {
+      throw new Error("disconnect failure");
+    };
+    hostSocket.disconnect();
+    await new Promise((resolve) => setImmediate(resolve));
+
+    const disconnectSpan = tracer.spans.find((span) => span.name === "socket disconnect");
+    expect(disconnectSpan).toEqual({
+      name: "socket disconnect",
+      op: "websocket.server",
+      attributes: {
+        "messaging.system": "socket.io",
+        "messaging.destination.name": "disconnect",
+      },
+      root: true,
+      errorMessage: "internal_error",
+    });
+    expect(errorReporter.captured).toHaveLength(1);
+    expect(errorReporter.captured[0]?.context).toEqual({
+      tags: { transport: "socket", event: "disconnect" },
+    });
   });
 });
