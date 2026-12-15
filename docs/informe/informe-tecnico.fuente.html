@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Ucaboot · Informe técnico</title>
+<style>
+  :root {
+    --brand: #46178f;
+    --brand-strong: #2f0f62;
+    --bg: #f2f2f2;
+    --text: #1f1f1f;
+    --muted: #5c5c5c;
+    --border: #d9d9d9;
+    --danger: #c62828;
+    --red: #e21b3c;
+    --blue: #1368ce;
+    --yellow: #d89e00;
+    --green: #26890c;
+  }
+  @page { size: A4; margin: 18mm 16mm 18mm; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: system-ui, "Segoe UI", Roboto, sans-serif;
+    color: var(--text);
+    font-size: 10.3pt;
+    line-height: 1.5;
+  }
+  h1 { font-size: 26pt; margin: 0 0 6px; letter-spacing: -0.4px; }
+  h2 {
+    font-size: 14.5pt; color: var(--brand); margin: 26px 0 8px; padding-bottom: 5px;
+    border-bottom: 2px solid var(--brand); break-after: avoid;
+  }
+  h2 .n { color: var(--brand-strong); font-weight: 800; margin-right: 6px; }
+  h3 { font-size: 11pt; margin: 14px 0 4px; color: var(--brand-strong); break-after: avoid; }
+  p { margin: 6px 0; }
+  ul { margin: 4px 0 8px 18px; padding: 0; }
+  li { margin: 2.5px 0; }
+  strong { color: var(--brand-strong); }
+  code { font-family: Consolas, "Cascadia Mono", monospace; font-size: 9pt; background: #efeaf8; padding: 1px 4px; border-radius: 3px; color: var(--brand-strong); }
+
+  /* Portada */
+  .cover {
+    height: 258mm; background: var(--brand-strong); color: #fff;
+    display: flex; flex-direction: column; justify-content: space-between;
+    padding: 22mm 18mm; break-after: page;
+  }
+  .cover img { height: 46px; }
+  .cover h1 { font-size: 40pt; line-height: 1.02; margin: 0 0 10px; }
+  .cover .lead { font-size: 13pt; color: #d9cdf3; max-width: 140mm; line-height: 1.35; }
+  .cover .meta { font-size: 9.5pt; color: #b9a8e3; }
+  .cover .meta strong { color: #fff; }
+  .cover .team { display: flex; flex-wrap: wrap; gap: 8px 22px; font-size: 10pt; color: #e6dcfb; }
+  .cover .tag { display: inline-block; padding: 4px 10px; border: 1px solid #6c4fb8; border-radius: 999px; font-size: 8.5pt; letter-spacing: 0.5px; text-transform: uppercase; color: #d9cdf3; }
+
+  /* Cajas */
+  .note { background: #f4f0fb; border-left: 4px solid var(--brand); padding: 8px 12px; margin: 10px 0; break-inside: avoid; }
+  .note .lbl { display: block; font-size: 8pt; text-transform: uppercase; letter-spacing: 0.7px; color: var(--brand); font-weight: 700; margin-bottom: 2px; }
+  .limit { background: #fff6e8; border-left: 4px solid var(--yellow); padding: 8px 12px; margin: 10px 0; break-inside: avoid; }
+  .limit .lbl { display: block; font-size: 8pt; text-transform: uppercase; letter-spacing: 0.7px; color: #a86a00; font-weight: 700; margin-bottom: 2px; }
+
+  /* Tablas */
+  table { width: 100%; border-collapse: collapse; margin: 8px 0 12px; font-size: 9.3pt; break-inside: avoid; }
+  th, td { text-align: left; padding: 5px 7px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { background: var(--brand); color: #fff; font-weight: 600; font-size: 8.8pt; }
+  tbody tr:nth-child(even) td { background: #faf9fd; }
+
+  /* Índice */
+  .toc { break-after: page; }
+  .toc ol { list-style: none; margin: 14px 0 0; padding: 0; column-count: 2; column-gap: 14mm; font-size: 10pt; }
+  .toc li { padding: 3px 0; border-bottom: 1px dotted #cfc6e6; break-inside: avoid; }
+  .toc li b { color: var(--brand); display: inline-block; width: 22px; }
+
+  .fig { margin: 10px 0 4px; break-inside: avoid; }
+  .fig svg { width: 100%; height: auto; display: block; }
+  .cap { font-size: 8.6pt; color: var(--muted); text-align: center; margin: 2px 0 10px; }
+
+  .small { font-size: 8.8pt; color: var(--muted); }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 16px; }
+  .kpi { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 10px 0; }
+  .kpi div { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; background: #fff; }
+  .kpi b { display: block; font-size: 17pt; color: var(--brand); line-height: 1.1; }
+  .kpi span { font-size: 8pt; color: var(--muted); text-transform: uppercase; letter-spacing: 0.4px; }
+</style>
+</head>
+<body>
+
+<!-- ============ PORTADA ============ -->
+<section class="cover">
+  <div>
+    <img src="../../frontend/src/assets/Ucaboot_White.svg" alt="Ucaboot">
+  </div>
+  <div>
+    <span class="tag">Informe técnico · Proyecto integrador</span>
+    <h1>Ucaboot</h1>
+    <p class="lead">Aplicación web en la nube para cuestionarios en vivo: el anfitrión proyecta, los participantes responden desde el teléfono y cada partida queda guardada.</p>
+  </div>
+  <div>
+    <div class="meta" style="margin-bottom:10px">
+      <strong>Computación en la Nube · INFO-02028</strong><br>
+      Facultad de Ingeniería · Escuela de Ingeniería Informática<br>
+      Prof. Jorge Rojas · Diciembre de 2026
+    </div>
+    <div class="team">
+      <span>Emmanuel Santiago</span>
+      <span>Gabriel Crespo</span>
+      <span>José Ojeda</span>
+      <span>Gabriel Castellano</span>
+      <span>Ainhoa Hurtado</span>
+    </div>
+  </div>
+</section>
+
+<!-- ============ ÍNDICE ============ -->
+<section class="toc">
+  <h2>Contenido</h2>
+  <ol>
+    <li><b>1</b> Resumen ejecutivo</li>
+    <li><b>2</b> Alcance funcional</li>
+    <li><b>3</b> Arquitectura</li>
+    <li><b>4</b> Stack tecnológico</li>
+    <li><b>5</b> Modelos de servicio cloud</li>
+    <li><b>6</b> Contenedores</li>
+    <li><b>7</b> Datos</li>
+    <li><b>8</b> Caché</li>
+    <li><b>9</b> CI/CD</li>
+    <li><b>10</b> Configuración y seguridad</li>
+    <li><b>11</b> Observabilidad</li>
+    <li><b>12</b> Escalabilidad y disponibilidad</li>
+    <li><b>13</b> Infraestructura como código</li>
+    <li><b>14</b> Costos</li>
+    <li><b>15</b> Problemas y decisiones</li>
+    <li><b>16</b> Conclusiones</li>
+  </ol>
+  <div class="note" style="margin-top:20px">
+    <span class="lbl">Documento</span>
+    El detalle operativo de cada tema vive en el repositorio: <code>docs/arquitectura_inicial.md</code>,
+    <code>docs/modelo-datos.md</code>, <code>docs/cache.md</code>, <code>docs/contenedores.md</code>,
+    <code>docs/seguridad.md</code>, <code>docs/respaldo.md</code> y <code>docs/contrato-api.md</code>.
+  </div>
+</section>
+
+<!-- ============ 1 ============ -->
+<h2><span class="n">1</span>Resumen ejecutivo</h2>
+<p>Ucaboot es un clon de Kahoot para la asignatura de Computación en la Nube. Un anfitrión con cuenta crea un cuestionario y abre una sala; los participantes entran con un PIN y un apodo, sin registrarse, y responden en el tiempo que marca el servidor. Al cerrar la sala, el anfitrión conserva el resultado en un historial consultable y exportable a CSV.</p>
+<p>El sistema separa dos estados. Lo que debe durar —cuentas, cuestionarios, imágenes e historial— está en <strong>PostgreSQL administrado en Supabase</strong>. Lo que solo importa mientras se juega —sala, participantes, respuestas y puntaje parcial— vive en <strong>Redis</strong>. El navegador no decide si una respuesta llegó a tiempo: el servidor guarda <code>closesAt</code> al abrir la pregunta y compara contra su propio reloj.</p>
+<p>El frontend se publica en <strong>Vercel</strong>, el backend corre como <strong>contenedor Docker en Render</strong>, la base y la autenticación están en <strong>Supabase</strong>, la caché en <strong>Redis Cloud</strong> y los errores y trazas en <strong>Sentry</strong>. El pipeline de GitHub Actions ejecuta cuatro jobs y publica la imagen del backend en GHCR.</p>
+
+<div class="kpi">
+  <div><b>379</b><span>pruebas de backend</span></div>
+  <div><b>157</b><span>pruebas de frontend</span></div>
+  <div><b>4</b><span>jobs de CI</span></div>
+  <div><b>0</b><span>avisos de dependencias</span></div>
+</div>
+
+<!-- ============ 2 ============ -->
+<h2><span class="n">2</span>Alcance funcional</h2>
+<p>Entran en el producto:</p>
+<ul>
+  <li><strong>Cuenta del anfitrión</strong> por correo y contraseña, con perfil, cambio de contraseña y recuperación por enlace de un solo uso. El participante no tiene cuenta.</li>
+  <li><strong>Biblioteca de cuestionarios</strong>: crear, listar, ver, editar, eliminar, duplicar y reordenar preguntas. Cada pregunta tiene de 2 a 4 opciones, al menos una correcta, un tiempo de 5, 10, 15, 20 o 30 segundos y un puntaje base entre 100 y 2000.</li>
+  <li><strong>Portada e imagen de pregunta</strong> opcionales, en JPEG, PNG o WebP de hasta 2 MB.</li>
+  <li><strong>Sala en vivo</strong>: PIN de seis dígitos, lobby, ronda, revelación, podio y cierre. El puntaje de un acierto es <code>redondeo(base × tiempo restante / límite)</code>.</li>
+  <li><strong>Historial</strong> de las partidas terminadas, con ranking, distribución por opción y porcentaje de acierto, y exportación CSV de esa tabla.</li>
+  <li><strong>Bloqueo de edición</strong>: un cuestionario con sala abierta no se edita ni se borra; sí se puede duplicar.</li>
+  <li><strong>Resiliencia</strong>: reconexión del participante con su token, cierre por ausencia del anfitrión, expulsión y abandono.</li>
+</ul>
+<p>Quedan fuera: chat, modo tarea, cuestionarios públicos, equipos, música y pagos.</p>
+
+<!-- ============ 3 ============ -->
+<h2><span class="n">3</span>Arquitectura</h2>
+
+<div class="fig">
+<svg viewBox="0 0 900 470" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial, sans-serif">
+  <defs>
+    <marker id="ar" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto">
+      <path d="M0,0 L9,4.5 L0,9 z" fill="#46178f"/>
+    </marker>
+    <marker id="arw" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto">
+      <path d="M0,0 L9,4.5 L0,9 z" fill="#8a7bb5"/>
+    </marker>
+  </defs>
+
+  <!-- capas (etiquetas izquierdas) -->
+  <g font-size="10" fill="#8a7bb5" font-weight="700" letter-spacing="1">
+    <text x="8" y="36">CLIENTE</text>
+    <text x="8" y="105">FRONTEND</text>
+    <text x="8" y="200">BACKEND / API</text>
+  </g>
+  <text x="22" y="280" font-size="9.5" fill="#8a7bb5" font-weight="700" letter-spacing="1">DATOS · SERVICIOS</text>
+
+  <!-- Navegador -->
+  <rect x="130" y="12" width="520" height="46" rx="9" fill="#f4f0fb" stroke="#b9a8e3"/>
+  <text x="390" y="32" text-anchor="middle" font-size="13" font-weight="700" fill="#2f0f62">Navegador · anfitrión y participantes</text>
+  <text x="390" y="48" text-anchor="middle" font-size="10.5" fill="#5c5c5c">React SPA · sin instalar nada</text>
+
+  <!-- Frontend -->
+  <rect x="130" y="84" width="520" height="46" rx="9" fill="#46178f"/>
+  <text x="390" y="104" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">Frontend · React SPA</text>
+  <text x="390" y="120" text-anchor="middle" font-size="10.5" fill="#d9cdf3">Vercel · PaaS estático + CDN</text>
+
+  <!-- flechas -->
+  <line x1="390" y1="58" x2="390" y2="82" stroke="#46178f" stroke-width="2" marker-end="url(#ar)"/>
+  <text x="400" y="74" font-size="9.5" fill="#5c5c5c">HTTPS</text>
+
+  <line x1="390" y1="130" x2="390" y2="168" stroke="#46178f" stroke-width="2" marker-end="url(#ar)"/>
+  <text x="400" y="146" font-size="9.5" fill="#5c5c5c">REST + JWT</text>
+  <text x="400" y="160" font-size="9.5" fill="#5c5c5c">WebSocket (Socket.IO)</text>
+
+  <!-- Backend group -->
+  <rect x="130" y="170" width="520" height="84" rx="10" fill="none" stroke="#46178f" stroke-dasharray="6 4"/>
+  <text x="142" y="186" font-size="10" font-weight="700" fill="#46178f" letter-spacing="0.6">BACKEND · contenedor Docker · Render · PaaS</text>
+  <rect x="146" y="194" width="236" height="48" rx="8" fill="#efeaf8" stroke="#b9a8e3"/>
+  <text x="264" y="214" text-anchor="middle" font-size="12" font-weight="700" fill="#2f0f62">API REST</text>
+  <text x="264" y="230" text-anchor="middle" font-size="10" fill="#5c5c5c">cuestionarios · historial</text>
+  <rect x="398" y="194" width="236" height="48" rx="8" fill="#efeaf8" stroke="#b9a8e3"/>
+  <text x="516" y="214" text-anchor="middle" font-size="12" font-weight="700" fill="#2f0f62">Socket.IO</text>
+  <text x="516" y="230" text-anchor="middle" font-size="10" fill="#5c5c5c">salas y partida en vivo</text>
+
+  <!-- Sentry -->
+  <rect x="690" y="186" width="200" height="52" rx="9" fill="#fdf3f4" stroke="#e21b3c"/>
+  <text x="790" y="207" text-anchor="middle" font-size="12" font-weight="700" fill="#c62828">Sentry · SaaS</text>
+  <text x="790" y="223" text-anchor="middle" font-size="10" fill="#5c5c5c">errores y trazas</text>
+  <line x1="652" y1="212" x2="686" y2="212" stroke="#e21b3c" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#ar)"/>
+
+  <!-- bus de datos -->
+  <line x1="152" y1="292" x2="848" y2="292" stroke="#8a7bb5" stroke-width="2"/>
+  <line x1="264" y1="254" x2="264" y2="292" stroke="#8a7bb5" stroke-width="2"/>
+  <line x1="516" y1="254" x2="516" y2="292" stroke="#8a7bb5" stroke-width="2"/>
+  <text x="270" y="284" font-size="9" fill="#5c5c5c">SQL</text>
+  <text x="522" y="284" font-size="9" fill="#5c5c5c">salas · locks · sesiones</text>
+  <text x="660" y="284" font-size="9" fill="#5c5c5c">JWT</text>
+
+  <!-- conectores a cada caja -->
+  <g stroke="#8a7bb5" stroke-width="2" marker-end="url(#arw)">
+    <line x1="152" y1="292" x2="152" y2="330"/>
+    <line x1="392" y1="292" x2="392" y2="330"/>
+    <line x1="596" y1="292" x2="596" y2="330"/>
+    <line x1="790" y1="292" x2="790" y2="330"/>
+  </g>
+
+  <!-- cajas datos -->
+  <rect x="22" y="334" width="250" height="58" rx="9" fill="#ffffff" stroke="#46178f"/>
+  <text x="147" y="355" text-anchor="middle" font-size="12" font-weight="700" fill="#2f0f62">PostgreSQL</text>
+  <text x="147" y="370" text-anchor="middle" font-size="10" fill="#5c5c5c">Supabase · DBaaS</text>
+  <text x="147" y="385" text-anchor="middle" font-size="10" fill="#5c5c5c">cuestionarios e historial</text>
+
+  <rect x="287" y="334" width="240" height="58" rx="9" fill="#ffffff" stroke="#46178f"/>
+  <text x="407" y="355" text-anchor="middle" font-size="12" font-weight="700" fill="#2f0f62">Redis</text>
+  <text x="407" y="370" text-anchor="middle" font-size="10" fill="#5c5c5c">Redis Cloud · DBaaS</text>
+  <text x="407" y="385" text-anchor="middle" font-size="10" fill="#5c5c5c">salas, tokens, lock por PIN</text>
+
+  <rect x="542" y="334" width="130" height="58" rx="9" fill="#ffffff" stroke="#46178f"/>
+  <text x="607" y="355" text-anchor="middle" font-size="12" font-weight="700" fill="#2f0f62">Auth</text>
+  <text x="607" y="370" text-anchor="middle" font-size="9.5" fill="#5c5c5c">Supabase</text>
+  <text x="607" y="384" text-anchor="middle" font-size="9.5" fill="#5c5c5c">BaaS · JWT</text>
+
+  <rect x="700" y="334" width="180" height="58" rx="9" fill="#ffffff" stroke="#46178f"/>
+  <text x="790" y="355" text-anchor="middle" font-size="12" font-weight="700" fill="#2f0f62">Storage</text>
+  <text x="790" y="370" text-anchor="middle" font-size="9.5" fill="#5c5c5c">Supabase · BaaS</text>
+  <text x="790" y="384" text-anchor="middle" font-size="9.5" fill="#5c5c5c">portadas e imágenes</text>
+
+  <!-- CI/CD -->
+  <rect x="22" y="410" width="868" height="46" rx="9" fill="#2f0f62"/>
+  <text x="456" y="429" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">CI/CD · GitHub → GitHub Actions (4 jobs) → GHCR → despliegue</text>
+  <text x="456" y="445" text-anchor="middle" font-size="10" fill="#d9cdf3">pull request y push a main · pruebas, build, auditoría de dependencias e imagen</text>
+</svg>
+</div>
+<p class="cap">Figura 1 · Arquitectura desplegada. Las capas que pide el enunciado quedan delimitadas: cliente, frontend, backend/API, persistencia, caché y servicios externos.</p>
+
+<table>
+  <tr><th>Componente</th><th>Responsabilidad</th><th>Por qué ahí</th></tr>
+  <tr><td>Frontend · React SPA</td><td>Pantallas del anfitrión y del participante; habla con la API y con Socket.IO</td><td>Estático y con CDN: el navegador no necesita servidor propio</td></tr>
+  <tr><td>API REST</td><td>CRUD de cuestionarios, historial y archivos; valida el JWT</td><td>Peticiones cortas y sin estado</td></tr>
+  <tr><td>Socket.IO</td><td>Lobby, preguntas, conteos, revelación y podio en tiempo real</td><td>Necesita un proceso siempre encendido y reconexión automática</td></tr>
+  <tr><td>PostgreSQL</td><td>Cuestionarios, preguntas, opciones e historial</td><td>Datos que deben durar y consultarse con integridad</td></tr>
+  <tr><td>Redis</td><td>Estado de la sala, tokens de participantes y lock por PIN</td><td>Estado efímero con vencimiento y operaciones atómicas</td></tr>
+  <tr><td>Supabase Auth</td><td>Cuentas y emisión del JWT</td><td>Evita manejar contraseñas en el backend</td></tr>
+  <tr><td>Supabase Storage</td><td>Portadas e imágenes de pregunta</td><td>Los binarios no van en la base</td></tr>
+  <tr><td>Sentry</td><td>Errores y trazas del backend y del frontend</td><td>Observabilidad sin operar un servidor propio</td></tr>
+</table>
+
+<h3>Comunicaciones y decisiones</h3>
+<ul>
+  <li><strong>REST con <code>Authorization: Bearer</code></strong> para todo lo que no es tiempo real. El backend valida el JWT de Supabase y toma el identificador del anfitrión del token, nunca del cuerpo.</li>
+  <li><strong>WebSocket con acks</strong>: cada acción del participante espera confirmación de que el servidor la aceptó. La identidad del anfitrión viaja en el handshake, no en el mensaje.</li>
+  <li><strong>El servidor manda el reloj</strong>: al abrir la pregunta guarda <code>closesAt</code>; el cliente solo lo dibuja. Una respuesta tarde se rechaza aunque el teléfono marque otra hora.</li>
+  <li><strong>Contratos versionados</strong> en <code>docs/contrato-api.md</code> y <code>docs/contrato-eventos.md</code>. Los tipos se duplican a propósito en backend y frontend, sin carpeta compartida.</li>
+  <li><strong>Backend stateless</strong>: no guarda estado en memoria, así que puede multiplicarse. Lo stateful son Postgres y Redis.</li>
+</ul>
+
+<!-- ============ 4 ============ -->
+<h2><span class="n">4</span>Stack tecnológico</h2>
+<table>
+  <tr><th>Área</th><th>Elección</th><th>Motivo y alternativa descartada</th></tr>
+  <tr><td>Lenguaje</td><td>TypeScript en todo el proyecto</td><td>Un mismo lenguaje en cliente y servidor, y los contratos se comparten por tipos</td></tr>
+  <tr><td>Frontend</td><td>React 19 + Vite; React Router 7; TanStack Query; Zustand; CSS Modules</td><td>SPA con rutas propias. Se descartó Next.js: no hay necesidad de SSR ni de SEO</td></tr>
+  <tr><td>Tiempo real</td><td>Socket.IO 4</td><td>Reconexión, acks, salas y detección de desconexión ya resueltos. Se descartó <code>ws</code> puro por el trabajo que implica rehacer todo eso</td></tr>
+  <tr><td>Backend</td><td>Node 22 + Express 5 + zod</td><td>Sencillo de desplegar en contenedor y suficiente para REST y sockets en el mismo proceso</td></tr>
+  <tr><td>Datos</td><td>PostgreSQL 17 (Supabase) + Drizzle ORM</td><td>Relacional con integridad referencial; migraciones versionadas en el repositorio</td></tr>
+  <tr><td>Caché</td><td>Redis con la librería oficial <code>redis</code></td><td>TTL por clave, <code>SET NX</code> para atómico y Lua para liberar el lock con seguridad</td></tr>
+  <tr><td>Identidad y archivos</td><td>Supabase Auth y Supabase Storage</td><td>El backend nunca ve contraseñas; los binarios no pesan en la base</td></tr>
+  <tr><td>Observabilidad</td><td>pino (JSON) + Sentry</td><td>Logs propios sin datos personales; los errores y trazas van a Sentry</td></tr>
+  <tr><td>Pruebas</td><td>Vitest</td><td>Pruebas de dominio, servicios y componentes; 379 del backend y 157 del frontend</td></tr>
+  <tr><td>Infraestructura</td><td>Docker multi-stage, GitHub Actions, Vercel, Render, Supabase, Redis Cloud, Sentry</td><td>Planes gratuitos con integración Git; se descartó serverless (FaaS) porque no sostiene un WebSocket</td></tr>
+</table>
+
+<!-- ============ 5 ============ -->
+<h2><span class="n">5</span>Modelos de servicio cloud</h2>
+<table>
+  <tr><th>Modelo</th><th>Pieza de Ucaboot</th><th>Por qué ese modelo</th></tr>
+  <tr><td>IaaS</td><td>Ninguna</td><td>No alquilamos máquinas ni administramos un sistema operativo</td></tr>
+  <tr><td>PaaS</td><td>Frontend en Vercel y backend en Render</td><td>Entregamos la aplicación; la plataforma pone HTTPS, CDN y el proceso. El backend va en contenedor porque Socket.IO necesita un proceso que no se apague entre peticiones</td></tr>
+  <tr><td>BaaS</td><td>Supabase Auth y Supabase Storage</td><td>La identidad y los archivos se consumen por API. El backend no guarda contraseñas: verifica el JWT</td></tr>
+  <tr><td>DBaaS</td><td>PostgreSQL de Supabase y Redis Cloud</td><td>El proveedor opera el motor; nosotros definimos tablas, consultas, claves y vencimientos</td></tr>
+  <tr><td>SaaS</td><td>Sentry</td><td>Observabilidad de errores y trazas consumida como servicio; no operamos el monitoreo</td></tr>
+  <tr><td>FaaS</td><td>Ninguna</td><td>Una función suelta no sostiene la sala, el reloj <code>closesAt</code> ni el WebSocket</td></tr>
+</table>
+<p>nginx solo existe en local, como única entrada. En la nube el frontend y el backend están en dominios distintos y se comunican por CORS restringido al dominio del frontend.</p>
+
+<!-- ============ 6 ============ -->
+<h2><span class="n">6</span>Contenedores</h2>
+<p>La aplicación se empaqueta en dos imágenes. La del <strong>backend</strong> es multi-stage: <code>deps</code> instala con <code>npm ci</code> desde el lockfile, <code>build</code> compila TypeScript y <code>runtime</code> arranca con <code>npm ci --omit=dev</code>, el <code>dist</code> compilado y las migraciones de Drizzle. La etapa <code>dev</code> reutiliza <code>deps</code> para <code>docker-compose.override.yml</code>, así desarrollo y producción comparten versiones exactas.</p>
+<p>La razón de separar etapas es el tamaño y la superficie de ataque. La imagen final no lleva código fuente, ni TypeScript, ni herramientas de desarrollo: solo el JavaScript compilado y las dependencias de ejecución. Eso reduce lo que hay que parchear cuando aparece un aviso de seguridad y acorta el arranque en frío, que en el plan gratuito de Render importa porque el servicio se duerme sin tráfico.</p>
+<p>La imagen de <strong>nginx</strong> hace lo mismo con el frontend: una etapa de Node compila Vite y la etapa final copia solo <code>dist</code> sobre <code>nginx:alpine</code>. Consecuencia práctica: las variables <code>VITE_*</code> se incrustan en el build, así que cambiar <code>VITE_API_URL</code> obliga a reconstruir, no basta con reiniciar el contenedor.</p>
+<p><code>docker compose</code> levanta seis servicios: Postgres 17, Redis 7, Mailpit, GoTrue (Supabase Auth local), el backend y nginx como única entrada en <code>http://localhost:8080</code>. Es un entorno completo: el correo de recuperación cae en Mailpit en lugar de salir a Internet, y GoTrue aplica la misma política de contraseña y el vencimiento de enlace de 30 minutos que la nube.</p>
+<p>En producción solo corre el contenedor del backend, en Render. El frontend no se containeriza: Vercel compila y sirve los estáticos desde su CDN. Postgres, Auth, Storage, Redis y Sentry son servicios administrados. La imagen del backend se publica en <strong>GHCR</strong> al mergear a <code>main</code>.</p>
+
+<!-- ============ 7 ============ -->
+<h2><span class="n">7</span>Datos</h2>
+<p>Las tablas del dominio están en el esquema <code>public</code>. Las cuentas viven en <code>auth.users</code> (Supabase Auth) y Drizzle no las migra. El estado de una sala en juego no está en la base: vive en Redis.</p>
+<table>
+  <tr><th>Tabla</th><th>Qué guarda</th><th>Detalle</th></tr>
+  <tr><td><code>quizzes</code></td><td>Cuestionarios del anfitrión</td><td><code>host_id</code> apunta a <code>auth.users</code>; <code>cover_url</code> es una URL</td></tr>
+  <tr><td><code>questions</code></td><td>Preguntas con su posición</td><td>Borra en cascada con el cuestionario; <code>image_url</code> es una URL</td></tr>
+  <tr><td><code>options</code></td><td>2 a 4 opciones por pregunta</td><td><code>is_correct</code> marca la correcta; el orden fija color y forma</td></tr>
+  <tr><td><code>games</code></td><td>Una fila por partida terminada</td><td><code>room_key</code> único (<code>pin:createdAt</code>); <code>end_reason</code> es <code>completed</code> o <code>hostAbsent</code></td></tr>
+  <tr><td><code>game_players</code></td><td>Puesto, puntaje, aciertos y tiempo promedio</td><td>Copia congelada de cada participante</td></tr>
+  <tr><td><code>game_questions</code></td><td>Texto, opciones y conteos por pregunta</td><td>Las opciones van en <code>jsonb</code>; <code>presented</code> distingue las no proyectadas</td></tr>
+</table>
+
+<h3>Decisiones del modelo</h3>
+<ul>
+  <li><strong>El historial es una copia.</strong> <code>games</code>, <code>game_players</code> y <code>game_questions</code> guardan el título, los textos, las opciones y los conteos de esa partida. Editar o borrar el cuestionario vivo no cambia una partida cerrada; <code>games.quiz_id</code> es nullable y <code>ON DELETE SET NULL</code>.</li>
+  <li><strong>Una partida, una fila.</strong> <code>room_key</code> es único, así que un reintento de guardado no duplica el registro.</li>
+  <li><strong>Un recurso ajeno no se distingue de uno inexistente.</strong> Toda lectura filtra por <code>host_id</code> y responde 404, no 403.</li>
+  <li><strong>Las opciones del historial van en jsonb</strong>: son una foto inmutable con <code>text</code>, <code>isCorrect</code> y <code>count</code>. <code>count</code> es <code>null</code> si la pregunta no se presentó.</li>
+  <li><strong>Las imágenes no están en la base</strong>: <code>cover_url</code> e <code>image_url</code> son la URL del archivo; el binario vive en disco local o en Supabase Storage.</li>
+  <li><strong>Índices según consultas reales</strong>: <code>(host_id, updated_at desc)</code> en <code>quizzes</code> y <code>(host_id, finished_at desc)</code> en <code>games</code>. El <code>EXPLAIN</code> local los usa.</li>
+</ul>
+
+<h3>Respaldo y restauración</h3>
+<p>El esquema <code>public</code> es la copia que el equipo controla y saca con <code>pg_dump --schema=public</code>; el volcado no se versiona (<code>backups/</code> está en <code>.gitignore</code>). El esquema <code>auth</code> lo administra Supabase y las imágenes de Storage <strong>no</strong> entran en el <code>pg_dump</code>. El procedimiento se probó en local el 24 de noviembre de 2026: volcado y restauración en segundos con un cuestionario de prueba. En Supabase el tiempo lo marcan el tamaño real y la red. El RPO del procedimiento manual es el último volcado; el plan gratuito no incluye recuperación a un punto en el tiempo.</p>
+
+<!-- ============ 8 ============ -->
+<h2><span class="n">8</span>Caché</h2>
+<p>La caché no es una justificación: está implementada sobre Redis y corre en producción. El estado de una sala en juego —PIN, participantes, ronda, respuestas y puntaje parcial— vive ahí; lo durable queda en Postgres.</p>
+<table>
+  <tr><th>Clave</th><th>Valor</th><th>Vencimiento</th></tr>
+  <tr><td><code>ucaboot:room:&lt;pin&gt;</code></td><td>La sala completa en JSON</td><td>2 h con la sala abierta; 30 min con la sala terminada</td></tr>
+  <tr><td><code>ucaboot:host:&lt;hostId&gt;</code></td><td>PIN de la sala abierta del anfitrión</td><td>2 h, renovado en cada escritura</td></tr>
+  <tr><td><code>ucaboot:token:&lt;token&gt;</code></td><td>Estado del participante y sala a la que pertenece</td><td>El mismo de la sala</td></tr>
+  <tr><td><code>ucaboot:lock:&lt;pin&gt;</code></td><td>Token aleatorio del dueño del lock</td><td>5 s</td></tr>
+</table>
+<ul>
+  <li><strong>Un PIN no se repite:</strong> <code>insertIfAbsent</code> usa <code>SET NX EX</code>; si el PIN existe, no se escribe y se genera otro.</li>
+  <li><strong>Una respuesta cuenta una sola vez:</strong> lo garantiza el lock por PIN (<code>SET NX PX 5000</code> con token de dueño y liberación por script Lua que solo borra si el dueño coincide). Toda la secuencia de una sala pasa por ahí.</li>
+  <li><strong>Escrituras atómicas:</strong> <code>save</code> agrupa en un <code>MULTI</code> la sala, el puntero del anfitrión, los tokens y el cambio de token (expulsión, abandono o cierre).</li>
+  <li><strong>Invalidación:</strong> al cerrar la sala se borra el puntero del anfitrión con comparación previa; la sala se deja vencer por TTL, porque el podio y la tabla final todavía la leen.</li>
+</ul>
+<div class="limit">
+  <span class="lbl">Limitación declarada</span>
+  Redis es una dependencia dura del juego: <code>server.ts</code> hace <code>await redis.connect()</code> al arrancar, así que si Redis no está el proceso no levanta (se elige fallar fuerte antes que arrancar degradado en silencio). Con el servidor arriba, las operaciones de sala fallan y el participante lo ve, pero nada durable se corrompe. Los límites de abuso siguen en memoria de cada instancia.
+</div>
+
+<!-- ============ 9 ============ -->
+<h2><span class="n">9</span>CI/CD</h2>
+<p>El workflow <code>.github/workflows/ci.yml</code> corre en cada PR y en cada push a <code>main</code> y <code>develop</code>. Tiene cuatro jobs y una regla de concurrencia que cancela la corrida anterior cuando llega un push nuevo al mismo PR.</p>
+<table>
+  <tr><th>Job</th><th>Qué verifica</th></tr>
+  <tr><td>Backend</td><td><code>npm ci</code>, <code>tsc --noEmit</code>, Vitest y build</td></tr>
+  <tr><td>Frontend</td><td><code>npm ci</code>, ESLint, Vitest y <code>tsc -b</code> + <code>vite build</code></td></tr>
+  <tr><td>Auditoría de dependencias</td><td><code>npm audit --omit=dev --audit-level=high</code> en ambos paquetes, en modo reporte</td></tr>
+  <tr><td>Imágenes Docker</td><td>Construye la imagen <code>runtime</code> del backend y la de nginx; publica el backend en GHCR en push a <code>main</code></td></tr>
+</table>
+<ul>
+  <li><strong>Acciones fijadas por SHA de commit.</strong> Una etiqueta se puede mover; un SHA no.</li>
+  <li><strong>Token de solo lectura</strong> (<code>permissions: contents: read</code>); únicamente el job de Docker pide <code>packages: write</code>, porque publicar la imagen escribe en el registro de paquetes.</li>
+  <li><strong>Imagen etiquetada con el SHA</strong> (<code>ghcr.io/&lt;owner&gt;/ucaboot-backend:sha-&lt;commit&gt;</code> y <code>:latest</code>) para que producción pueda ejecutar exactamente los bytes que pasaron el CI. En PRs y en <code>develop</code> solo se construye.</li>
+  <li><strong>Despliegue:</strong> Vercel y Render con integración Git; cada PR genera una vista previa y cada merge a la rama configurada publica.</li>
+</ul>
+<div class="limit">
+  <span class="lbl">Decisión</span>
+  La auditoría de dependencias está en modo reporte a propósito: un aviso nuevo publicado aguas arriba bloquearía todos los PRs, incluidos los que no tocan dependencias. Hoy las dependencias de producción de ambos paquetes no tienen avisos; el paso pasa a ser puerta obligatoria después del corte. El pipeline todavía no escanea la imagen del contenedor.
+</div>
+
+<!-- ============ 10 ============ -->
+<h2><span class="n">10</span>Configuración y seguridad</h2>
+<p>Las credenciales viven en tres lugares y ninguno es el repositorio: <code>.env</code> está en <code>.gitignore</code> para local, el panel de Render guarda lo del backend y el de Vercel las <code>VITE_*</code> del frontend. Las variables <code>VITE_*</code> son públicas por definición porque viajan al navegador; ahí solo va la clave anónima de Supabase y nunca la de servicio, que la usa únicamente el backend. El backend valida su configuración al arrancar con zod: si falta una variable o tiene formato inválido, el proceso no levanta.</p>
+<table>
+  <tr><th>Amenaza</th><th>Control</th></tr>
+  <tr><td>Un anfitrión lee o modifica cuestionarios ajenos</td><td><code>requireHost</code> valida el JWT y toda consulta filtra por <code>hostId</code>; un recurso ajeno responde <strong>404</strong>, no 403</td></tr>
+  <tr><td>Adivinar PINs</td><td>30 PIN fallidos por IP cada 10 minutos; solo cuentan los fallos</td></tr>
+  <tr><td>Abrir salas en masa</td><td>10 salas por minuto por anfitrión</td></tr>
+  <tr><td>Inundar la API</td><td>300 peticiones por minuto por IP en <code>/api</code>, sin contar <code>/api/health</code></td></tr>
+  <tr><td>Falsificar la IP</td><td><code>TRUST_PROXY_HOPS</code> limita en qué saltos de <code>X-Forwarded-For</code> se confía</td></tr>
+  <tr><td>Payloads enormes</td><td>JSON de hasta 32 KB, imágenes de hasta 2 MB y mensajes de Socket.IO de hasta 16 KB</td></tr>
+  <tr><td>Entrada malformada</td><td>Todo cuerpo REST y todo evento de socket pasa por zod antes de llegar al servicio</td></tr>
+  <tr><td>Clickjacking y sniffing</td><td><code>X-Frame-Options</code>, <code>X-Content-Type-Options</code>, CSP, <code>Referrer-Policy</code> y HSTS; sin <code>X-Powered-By</code></td></tr>
+  <tr><td>Errores que filtran internos</td><td>Un fallo no previsto es un 500 genérico; el detalle va solo al log y el health nunca devuelve el error</td></tr>
+  <tr><td>Llamadas desde otros sitios</td><td>CORS solo para los orígenes de <code>CORS_ORIGINS</code>; verificado en producción con un <code>Origin</code> ajeno</td></tr>
+  <tr><td>Secretos en el repositorio</td><td><code>.env</code> ignorado y cero secretos en Actions: solo el token efímero de cada corrida</td></tr>
+  <tr><td>Dependencias vulnerables</td><td><code>npm audit --omit=dev</code> en cero avisos en ambos paquetes</td></tr>
+</table>
+
+<!-- ============ 11 ============ -->
+<h2><span class="n">11</span>Observabilidad</h2>
+<ul>
+  <li><strong>Logs estructurados.</strong> Cada petición deja una línea JSON con método, ruta, estado y duración, sin datos personales ni tokens.</li>
+  <li><strong>Salud del servicio.</strong> <code>GET /api/health</code> consulta Postgres y Redis y responde el estado de cada uno: <code>{"ok":true,"checks":{"database":"up","redis":"up"}}</code>. Nunca devuelve el detalle interno del error.</li>
+  <li><strong>Sentry</strong> en backend y frontend para errores y trazas. El backend muestrea el 10 % de las trazas y excluye <code>/api/health</code> para no consumir cuota; la versión sale del commit que Render inyecta. El frontend puede subir sourcemaps ocultos con un token de build y eliminarlos de <code>dist/</code>.</li>
+  <li><strong>Desarrollo:</strong> <code>docker-compose.override.yml</code> levanta Sentry Spotlight para inspeccionar errores y trazas en local sin DSN.</li>
+  <li><strong>Cliente:</strong> los errores del socket se registran y se muestra «Reconectando…» cuando se cae la red.</li>
+</ul>
+<div class="limit">
+  <span class="lbl">Lo que no hay</span>
+  No hay un monitor de uptime externo configurado: si el servicio se cae, el aviso no llega solo. La trazabilidad disponible son los logs de la plataforma, el health y Sentry.
+</div>
+
+<!-- ============ 12 ============ -->
+<h2><span class="n">12</span>Escalabilidad y disponibilidad</h2>
+<p>El backend es <strong>stateless</strong>: no guarda estado en memoria, así que puede multiplicarse. Lo que es <strong>stateful</strong> son Postgres y Redis, y eso es lo que condiciona el crecimiento.</p>
+<table>
+  <tr><th>Cuello de botella</th><th>Qué pasa hoy</th><th>Qué haría falta</th></tr>
+  <tr><td>Socket.IO en una sola instancia</td><td>Sin adaptador, un evento emitido en una instancia no llega a los clientes conectados a otra</td><td><code>@socket.io/redis-adapter</code> y afinidad de sesión, o forzar el transporte <code>websocket</code></td></tr>
+  <tr><td>Conexiones a Postgres</td><td>Un pool por instancia; con varias, el total crece</td><td>Pooler de Supabase y revisar el tamaño del pool</td></tr>
+  <tr><td>Límites de Redis</td><td>El plan gratuito tiene tope de memoria y comandos</td><td>Plan superior o Redis propio; las claves ya tienen TTL para no crecer sin control</td></tr>
+  <tr><td>Contadores de abuso</td><td>Viven en la memoria de cada instancia</td><td>Moverlos a Redis con <code>INCR</code> + <code>EXPIRE</code>; el límite general debe fallar abierto si Redis no responde</td></tr>
+  <tr><td>Temporizadores de ronda</td><td>Viven en el proceso: un reinicio con una pregunta abierta deja esa ronda sin cierre automático</td><td>Recuperar al arrancar las salas abiertas y reprogramar su cierre</td></tr>
+  <tr><td>Plan gratuito</td><td>Render duerme sin tráfico y Supabase puede pausar el proyecto inactivo</td><td>Despertar antes de las revisiones o pasar a un plan pago</td></tr>
+</table>
+<p><strong>Plan para 100× tráfico:</strong> varias instancias del backend con el adaptador de Redis y afinidad de sesión, pooler para Postgres, contadores de abuso en Redis y un plan de Redis acorde. El costo por evento es una ida y vuelta a Redis, del orden de un milisegundo en la misma región.</p>
+<p><strong>Disponibilidad:</strong> hoy hay una sola instancia del backend, un solo Postgres y un solo Redis: cada uno es un punto único de falla. El health permite detectarlo y las decisiones de fallo son explícitas (Redis no arranca en modo degradado). No se hizo todavía una prueba de carga: el plan está razonado sobre la arquitectura, no medido.</p>
+
+<!-- ============ 13 ============ -->
+<h2><span class="n">13</span>Infraestructura como código</h2>
+<p>No está implementada. Es el ítem opcional del enunciado y la decisión fue consciente.</p>
+<p>Lo que hoy ya es declarativo: los dos <code>Dockerfile</code>, el <code>docker-compose.yml</code>, las migraciones de Drizzle y el workflow de CI. Reconstruir el entorno local no depende de memoria de nadie: <code>docker compose up --build</code> levanta las seis piezas.</p>
+<p>Lo que falta para IaC completo son cuatro proveedores distintos —Render, Supabase, Vercel y Redis Cloud— con sus tokens y un backend de estado remoto con bloqueo. Hacerlo a medias es peor que no hacerlo: un <code>terraform.tfstate</code> con credenciales en el repositorio es exactamente el incidente que la sección de seguridad dice evitar, y un estado local se desincroniza en cuanto alguien toca un panel. Lo que ganaría el equipo con IaC: reproducir el entorno desde cero, revisar los cambios de infraestructura en un PR y detectar configuración manual que nadie documentó. Lo que costaría: cuatro credenciales más que custodiar y un estado que mantener. Queda como trabajo futuro, documentado.</p>
+
+<!-- ============ 14 ============ -->
+<h2><span class="n">14</span>Costos</h2>
+<p>El proyecto corre integramente en planes gratuitos. Las cifras exactas de cada plan cambian; hay que confirmarlas en el panel el día de la entrega.</p>
+<table>
+  <tr><th>Servicio</th><th>Plan</th><th>Qué mirar en el panel</th></tr>
+  <tr><td>Vercel (frontend)</td><td>Hobby</td><td>Ancho de banda y build minutes</td></tr>
+  <tr><td>Render (backend)</td><td>Free</td><td>El servicio duerme sin tráfico; el arranque en frío tarda cerca de un minuto</td></tr>
+  <tr><td>Supabase (Postgres, Auth, Storage)</td><td>Free</td><td>Tamaño de la base y del bucket; el proyecto se pausa por inactividad; sin PITR</td></tr>
+  <tr><td>Redis Cloud (caché)</td><td>Free</td><td>Tope de memoria y de comandos del plan</td></tr>
+  <tr><td>Sentry (observabilidad)</td><td>Free</td><td>Cuota mensual de errores y de trazas; por eso se muestrea al 10 %</td></tr>
+  <tr><td>GitHub (repo, Actions, GHCR)</td><td>Free</td><td>Minutos de Actions y almacenamiento del registro</td></tr>
+</table>
+<p>Mientras el proyecto quepa en los planes gratuitos, el costo para la defensa es cero, con el límite de que los servicios inactivos se duermen o se pausan y hay que despertarlos antes de la demo. Si el uso creciera, los costos crecen primero por Render (dejar de dormir), después por Redis y Postgres (planes pagos de tamaño), y por último por Sentry.</p>
+
+<!-- ============ 15 ============ -->
+<h2><span class="n">15</span>Problemas y decisiones</h2>
+<table>
+  <tr><th>Problema o decisión</th><th>Qué pasó y cómo se resolvió</th></tr>
+  <tr><td>El backend caía al arrancar con Socket.IO</td><td>Express se registraba después de adjuntar Socket.IO y el mismo pedido se respondía dos veces (<code>ERR_HTTP_HEADERS_SENT</code>). Se registró Express antes de adjuntar el servidor de sockets.</td></tr>
+  <tr><td>El historial quedaba siempre vacío</td><td>El servicio de historial y las rutas existían, pero <code>GameService.nextQuestion</code> nunca llamaba a <code>recordFinishedGame</code>. Se cableó la llamada al llegar a la pantalla final, con reintento y sin duplicar.</td></tr>
+  <tr><td>La recuperación de contraseña aceptaba cualquier sesión</td><td>El control miraba si había una sesión activa, así que un anfitrión con sesión normal podía cambiar la contraseña sin la actual. Se corrigió para exigir el evento <code>PASSWORD_RECOVERY</code> de Supabase, que es el único que distingue el enlace del correo.</td></tr>
+  <tr><td>La descarga del CSV podía abortarse</td><td>Se liberaba la URL del archivo en el mismo instante del clic; se difirió al tick siguiente, que es lo que necesitan Firefox y Safari.</td></tr>
+  <tr><td>Dependencias con avisos de seguridad</td><td>Nueve avisos altos en producción entre backend y frontend. Se actualizaron; en el frontend, <code>ws</code> quedó fijado con <code>overrides</code> porque la cadena de <code>engine.io-client</code> no admitía la versión corregida.</td></tr>
+  <tr><td>El documento de caché quedó desactualizado</td><td>Después de implementar Redis, el documento seguía diciendo «pendiente». Se reescribió con las claves, TTL y locks reales.</td></tr>
+  <tr><td><code>main</code> iba 99 commits atrás</td><td>El trabajo estaba en <code>develop</code> y la rama principal seguía en el esqueleto de octubre. Se abrió un PR de <code>develop</code> a <code>main</code> y se mergeó con el CI en verde.</td></tr>
+  <tr><td>Falta de protección de rama</td><td>Sin protección, un PR con cambios pedidos puede mergearse igual. Es un hueco de proceso conocido que se cerró parcialmente con revisión cruzada y no con la configuración de GitHub.</td></tr>
+  <tr><td>Redis como dependencia dura</td><td>Se eligió que el backend no arranque sin Redis en lugar de caer a memoria en silencio. Es una decisión de operación explícita.</td></tr>
+  <tr><td>La auditoría de dependencias no bloquea</td><td>Se dejó en modo reporte para que un aviso nuevo aguas arriba no bloquee todos los PRs en la semana de la entrega.</td></tr>
+  <tr><td>IaC no implementado</td><td>Se decidió no hacerlo a medias: el estado con credenciales y la deriva contra los paneles se explicaron en la sección 13.</td></tr>
+</table>
+
+<!-- ============ 16 ============ -->
+<h2><span class="n">16</span>Conclusiones</h2>
+<p>El proyecto dejó tres aprendizajes que van más allá del funcionamiento de la aplicación. El primero es que <strong>el estado decide la arquitectura</strong>: separar lo durable de lo efímero permitió que el backend quedara sin estado y que la caché dejara de ser un adorno; Redis con TTL y locks es lo que hace posible escalar y que una respuesta cuente una sola vez.</p>
+<p>El segundo es que <strong>lo que no se prueba, se rompe en silencio</strong>. El historial estaba escrito y nadie lo llamaba; la recuperación de contraseña parecía correcta hasta que alguien miró qué sesión aceptaba. Las pruebas y la revisión cruzada encontraron ambos antes que el usuario.</p>
+<p>El tercero es que <strong>desplegar no termina en el primer deploy</strong>. Los planes gratuitos duermen, las ramas se desincronizan y un pipeline sin observabilidad no avisa cuándo algo se cae. El equipo terminó entendiendo que la operación —logs, health, alertas, respaldo— es parte del producto y no un anexo.</p>
+
+</body>
+</html>
